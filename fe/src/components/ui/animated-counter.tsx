@@ -43,10 +43,14 @@ export function AnimatedCounter({
     requestAnimationFrame(step);
   }, [value]);
 
-  const formatted = decimals > 0 ? displayValue.toFixed(decimals) : Math.round(displayValue).toString();
+  const rounded = decimals > 0 ? Number(displayValue.toFixed(decimals)) : Math.round(displayValue);
+  const formatted = rounded.toLocaleString("id-ID", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
 
   return (
-    <span className={`inline-block transition-all duration-300 ${className}`}>
+    <span className={`inline-block whitespace-nowrap transition-all duration-300 ${className}`}>
       {prefix}
       {formatted}
       {suffix}
