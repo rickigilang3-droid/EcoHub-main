@@ -7,7 +7,6 @@ import dynamic from "next/dynamic";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Leaf,
-  LogOut,
   History,
   Award,
   Package,
@@ -40,12 +39,11 @@ import {
   LayoutDashboard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { ProgressRing } from "@/components/ui/progress-ring";
 import { BadgeCard } from "@/components/ui/badge-card";
 import { ImpactCertificate } from "@/components/impact-certificate";
-import { NotificationBell } from "@/components/notification-bell";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
+import { RoleSidebarLayout } from "@/components/role-sidebar-layout";
 import {
   EcoAreaChart,
   EcoDonutChart,
@@ -429,57 +427,108 @@ export default function DashboardPage() {
   const warehousePct = Math.min(100, Math.round((currentWarehouseKg / rwStation.capacity_kg) * 100));
   const isWarehouseNearFull = warehousePct >= 85;
 
+  const activeTabTitle =
+    dashboardTab === "pos"
+      ? `Peta Pos ${rwStation.rw}`
+      : dashboardTab === "guide"
+        ? "Cara Setor Sampah"
+        : dashboardTab === "analytics"
+          ? `Statistik ${rwStation.rw}`
+          : "Ringkasan Warga";
+
+  const sidebarSections = [
+    {
+      title: "Menu Utama",
+      items: [
+        {
+          id: "overview",
+          label: "Ringkasan",
+          icon: LayoutDashboard,
+          active: dashboardTab === "overview",
+          onClick: () => switchTab("overview"),
+        },
+        {
+          id: "pos",
+          label: "Peta Pos",
+          icon: MapPin,
+          active: dashboardTab === "pos",
+          onClick: () => switchTab("pos"),
+          alertDot: isWarehouseNearFull,
+        },
+        {
+          id: "guide",
+          label: "Cara Setor",
+          icon: Recycle,
+          active: dashboardTab === "guide",
+          onClick: () => switchTab("guide"),
+        },
+        {
+          id: "analytics",
+          label: "Statistik",
+          icon: BarChart3,
+          active: dashboardTab === "analytics",
+          onClick: () => switchTab("analytics"),
+        },
+      ],
+    },
+    {
+      title: "Layanan Warga",
+      items: [
+        {
+          id: "marketplace",
+          label: "Pasar Eco",
+          icon: Package,
+          href: "/marketplace",
+        },
+        {
+          id: "history",
+          label: "Riwayat & Pesanan",
+          icon: History,
+          href: "/dashboard/history",
+        },
+        ...(!isAdmin
+          ? [
+              {
+                id: "events",
+                label: "Relawan",
+                icon: Users,
+                href: "/events",
+              },
+            ]
+          : []),
+        {
+          id: "leaderboard",
+          label: "Papan Peringkat",
+          icon: Trophy,
+          href: "/dashboard/leaderboard",
+        },
+        ...(isAdmin
+          ? [
+              {
+                id: "admin",
+                label: "Panel Admin",
+                icon: Recycle,
+                href: "/admin",
+              },
+            ]
+          : []),
+      ],
+    },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-24 md:pb-12" ref={containerRef}>
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-50 px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-card">
-        <button
-          type="button"
-          onClick={() => switchTab("overview")}
-          className="flex items-center gap-3 text-left cursor-pointer"
-        >
-          <div className="p-2 bg-primary/10 rounded-xl">
-            <Leaf className="h-6 w-6 text-primary" />
-          </div>
-          <span className="text-xl sm:text-2xl font-heading font-extrabold tracking-tight">
-            Eco<span className="text-primary">Hub</span>
-          </span>
-        </button>
-
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <Link href="/marketplace">
-            <Button variant="ghost" className="h-9 gap-2 font-semibold px-2.5 sm:px-3.5 text-sm text-foreground hover:text-primary">
-              <Package className="h-4 w-4" />
-              <span className="hidden sm:inline">Marketplace</span>
-            </Button>
-          </Link>
-          {!isAdmin && (
-            <Link href="/events" className="hidden sm:block">
-              <Button variant="ghost" className="h-9 gap-2 font-semibold px-3.5 text-sm text-foreground hover:text-primary">
-                <Users className="h-4 w-4" />
-                <span className="hidden md:inline">Volunteer</span>
-              </Button>
-            </Link>
-          )}
-          {isAdmin && (
-            <Link href="/admin">
-              <Button variant="ghost" className="h-9 gap-2 font-semibold px-3.5 text-sm text-foreground hover:text-primary">
-                <Recycle className="h-4 w-4" />
-                <span className="hidden sm:inline">Admin Panel</span>
-              </Button>
-            </Link>
-          )}
-          <span className="hidden sm:block h-5 w-px bg-border mx-0.5" />
-          <ThemeToggle />
-          <NotificationBell />
-          <Button variant="ghost" onClick={handleLogout} className="h-9 gap-1.5 text-muted-foreground hover:text-foreground font-semibold px-2.5 sm:px-3 text-sm">
-            <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">Log Out</span>
-          </Button>
-        </div>
-      </header>
-
-      <main className="container mx-auto px-4 py-8 max-w-[1400px]">
+    <div ref={containerRef}>
+      <RoleSidebarLayout
+        brandSubtitle={rwStation.name}
+        roleBadge={`Warga ${rwStation.rw}`}
+        accentTone="emerald"
+        activeTitle={activeTabTitle}
+        activeSubtitle={`${rwStation.rw} · ${rwStation.areaLabel}`}
+        sections={sidebarSections}
+        userName={user.name}
+        userEmail={user.email}
+        onLogout={handleLogout}
+      >
         {loadError && (
           <div role="status" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
             {loadError}
@@ -516,57 +565,6 @@ export default function DashboardPage() {
               Setor Sampah / Tunjukkan QR
             </Button>
           </div>
-        </div>
-
-        {/* Smooth In-Page Tab Bar (No Page Navigation Needed) */}
-        <div className="flex bg-muted/80 backdrop-blur-md rounded-2xl p-1.5 mb-8 border border-border shadow-inner overflow-x-auto gap-1">
-          <button
-            type="button"
-            onClick={() => switchTab("overview")}
-            className={`flex-none sm:flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-              dashboardTab === "overview"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <LayoutDashboard className="h-4 w-4" /> Ringkasan
-          </button>
-          <button
-            type="button"
-            onClick={() => switchTab("pos")}
-            className={`flex-none sm:flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-              dashboardTab === "pos"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <MapPin className="h-4 w-4" /> Peta Pos
-            {isWarehouseNearFull && (
-              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Kapasitas gudang hampir penuh" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => switchTab("guide")}
-            className={`flex-none sm:flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-              dashboardTab === "guide"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <Recycle className="h-4 w-4" /> Cara Setor
-          </button>
-          <button
-            type="button"
-            onClick={() => switchTab("analytics")}
-            className={`flex-none sm:flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-              dashboardTab === "analytics"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <BarChart3 className="h-4 w-4" /> Statistik
-          </button>
         </div>
 
         {/* ========================================== */}
@@ -1270,7 +1268,6 @@ export default function DashboardPage() {
             </div>
           </div>
         )}
-      </main>
 
       {/* Quick QR modal for the active Pos */}
       {showQrModal && (
@@ -1433,6 +1430,7 @@ export default function DashboardPage() {
         isOpen={showCert}
         onClose={() => setShowCert(false)}
       />
+      </RoleSidebarLayout>
     </div>
   );
 }

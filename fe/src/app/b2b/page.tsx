@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   Loader2,
   Send,
-  LogOut,
   FileText,
   Wallet,
   Printer,
@@ -32,12 +31,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { NotificationBell } from "@/components/notification-bell";
 import { useToast } from "@/components/ui/toast-provider";
 import { safeFetchJson } from "@/lib/api";
 import { ACTIVE_RW, INITIAL_STATIONS, LOCK_ACTIVE_RW, getRwStation } from "@/lib/rw-stations";
 import { downloadB2bEsgCertificatePdf } from "@/lib/certificate-pdf";
+import { RoleSidebarLayout } from "@/components/role-sidebar-layout";
 
 const EcoGisMap = dynamic(() => import("@/components/eco-gis-map"), {
   ssr: false,
@@ -851,103 +849,91 @@ export default function B2BPage() {
   const isAdminViewer = authUser?.role === "ADMIN_RW" || authUser?.role === "SUPER_ADMIN";
   const effectiveCompanyLabel = companyName.trim() || authUser?.name || "Mitra Industri B2B";
 
+  const activeB2bTitle =
+    activeTab === "map"
+      ? "Peta Pos Bank Sampah RW"
+      : activeTab === "invoices"
+        ? isAdminViewer
+          ? "Semua Pesanan B2B"
+          : "Pesanan & Faktur B2B"
+        : activeTab === "esg"
+          ? "Laporan Dampak ESG"
+          : "Stok & Pesanan Grosir";
+
+  const b2bSidebarSections = [
+    {
+      title: "Portal Mitra B2B",
+      items: [
+        {
+          id: "overview",
+          label: "Stok & Pesanan Grosir",
+          icon: Building2,
+          active: activeTab === "overview",
+          onClick: () => switchTab("overview"),
+        },
+        {
+          id: "map",
+          label: "Peta Pos RW",
+          icon: MapPin,
+          active: activeTab === "map",
+          onClick: () => switchTab("map"),
+        },
+        {
+          id: "invoices",
+          label: isAdminViewer ? "Semua Pesanan B2B" : "Pesanan & Faktur",
+          icon: FileText,
+          active: activeTab === "invoices",
+          onClick: () => switchTab("invoices"),
+          badgeCount: myRequests.length,
+        },
+        {
+          id: "esg",
+          label: "Laporan Dampak ESG",
+          icon: TreePine,
+          active: activeTab === "esg",
+          onClick: () => switchTab("esg"),
+        },
+      ],
+    },
+    ...(isAdminViewer
+      ? [
+          {
+            title: "Navigasi Admin",
+            items: [
+              {
+                id: "admin",
+                label: "Panel Admin RW",
+                icon: ShieldCheck,
+                href: "/admin",
+              },
+            ],
+          },
+        ]
+      : []),
+  ];
+
+  const handleB2bLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    window.dispatchEvent(new Event("ecohub-auth-changed"));
+    router.push("/login");
+  };
+
   return (
-    <div className="min-h-screen overflow-x-hidden bg-background pb-28 md:pb-8">
-      <header className="sticky top-0 z-50 px-3 sm:px-6 h-14 sm:h-16 flex items-center gap-2 sm:gap-3 border-b border-border bg-card">
-        <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-2.5 group">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400">
-            <Building2 className="h-4 w-4 sm:h-5 sm:w-5" />
-          </div>
-          <div className="min-w-0 leading-tight">
-            <span className="font-heading font-bold text-base sm:text-lg text-foreground block">
-              EcoHub <span className="text-sky-600 dark:text-sky-400">B2B</span>
-            </span>
-            <span className="block max-w-[140px] truncate text-[10px] font-medium text-muted-foreground sm:hidden">
-              {effectiveCompanyLabel}
-            </span>
-            {authUser && (
-              <span className="text-[11px] text-muted-foreground font-medium hidden sm:block truncate max-w-[220px]">
-                {effectiveCompanyLabel}
-              </span>
-            )}
-          </div>
-        </Link>
-
-        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
-          {isAdminViewer && (
-            <Link href="/admin">
-              <Button variant="outline" size="sm" className="gap-1.5 rounded-xl font-bold text-xs h-9 px-2.5 sm:px-3">
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                <span className="hidden sm:inline">Panel Admin</span>
-              </Button>
-            </Link>
-          )}
-          <ThemeToggle />
-          <NotificationBell />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              localStorage.removeItem("token");
-              localStorage.removeItem("user");
-              window.dispatchEvent(new Event("ecohub-auth-changed"));
-              router.push("/login");
-            }}
-            aria-label="Log Out"
-            className="h-9 w-9 p-0 sm:w-auto sm:px-3 gap-1.5 text-muted-foreground hover:text-red-500 font-semibold"
-          >
-            <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">Log Out</span>
-          </Button>
-          <span className="hidden sm:inline-flex text-[11px] font-bold uppercase text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/20 px-3 py-1 rounded-full">
-            {isAdminViewer ? "Mode Admin" : "Mitra B2B"}
-          </span>
-        </div>
-      </header>
-
-      <main className="container mx-auto px-3.5 sm:px-4 py-4 sm:py-8 max-w-7xl space-y-4 sm:space-y-6">
-        {/* In-Page Navigation Tabs */}
-        <div className={!isAdminViewer ? "hidden md:flex items-center gap-2 overflow-x-auto pb-1" : "grid grid-cols-2 sm:flex items-center gap-2 pb-1"}>
-          {[
-            { id: "overview" as const, label: "Stok & Order Bulk", icon: Building2 },
-            { id: "map" as const, label: "Peta Pos RW", icon: MapPin },
-            {
-              id: "invoices" as const,
-              label: isAdminViewer ? "Semua Order B2B" : "Order & Invoice Saya",
-              icon: FileText,
-              count: myRequests.length,
-            },
-            { id: "esg" as const, label: "Laporan Dampak ESG", icon: TreePine },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => switchTab(tab.id)}
-                className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shrink-0 border transition-all ${
-                  active
-                    ? "bg-sky-600 text-white border-sky-600 shadow-sm"
-                    : "bg-card text-muted-foreground border-border hover:text-foreground"
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{tab.label}</span>
-                {typeof tab.count === "number" && (
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                      active ? "bg-white/20 text-white" : "bg-muted text-foreground"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
+    <RoleSidebarLayout
+      brandTitle="EcoHub "
+      brandAccent="B2B"
+      brandSubtitle={effectiveCompanyLabel}
+      roleBadge={isAdminViewer ? "Mode Admin" : "Mitra Industri B2B"}
+      accentTone="sky"
+      activeTitle={activeB2bTitle}
+      activeSubtitle={`Pos ${LOCK_ACTIVE_RW ? `RW ${ACTIVE_RW}` : `RW ${selectedRw}`} · Pengadaan Material Daur Ulang`}
+      sections={b2bSidebarSections}
+      userName={effectiveCompanyLabel}
+      userEmail={authUser?.email}
+      onLogout={handleB2bLogout}
+    >
+      <div className="space-y-4 sm:space-y-6">
         {/* Mobile Quick Action Strip for Overview */}
         {activeTab === "overview" && (
           <div className="md:hidden flex items-center justify-between gap-2 bg-card border border-border rounded-2xl px-3.5 py-2.5">
@@ -1802,7 +1788,7 @@ export default function B2BPage() {
             </div>
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </RoleSidebarLayout>
   );
 }

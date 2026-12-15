@@ -2,12 +2,10 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   Leaf,
   Search,
   Check,
-  ArrowLeft,
   Recycle,
   User,
   Award,
@@ -18,7 +16,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Calendar,
-  LogOut,
   Building2,
   QrCode,
   Camera,
@@ -45,9 +42,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import StatusBadge from "@/components/ui/status-badge";
-import { NotificationBell } from "@/components/notification-bell";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { EcoAreaChart, EcoDonutChart, type MonthlyTrendItem } from "@/components/ui/eco-charts";
+import { RoleSidebarLayout } from "@/components/role-sidebar-layout";
 import { useToast } from "@/components/ui/toast-provider";
 import { safeFetchJson } from "@/lib/api";
 import { ACTIVE_RW, INITIAL_STATIONS, LOCK_ACTIVE_RW, getRwStation } from "@/lib/rw-stations";
@@ -267,6 +263,15 @@ export default function AdminPage() {
   const [txTotalPages, setTxTotalPages] = useState(1);
   const [txLoading, setTxLoading] = useState(false);
   const [txValidating, setTxValidating] = useState<string | null>(null);
+  const [txSearch, setTxSearch] = useState("");
+  const [txDate, setTxDate] = useState("");
+  const [txMonth, setTxMonth] = useState("");
+  const [txStatusFilter, setTxStatusFilter] = useState<"ALL" | "PENDING" | "VALIDATED">("ALL");
+  const [txSummary, setTxSummary] = useState({
+    total_transactions: 0,
+    total_weight_kg: 0,
+    total_points: 0,
+  });
 
   // --- Marketplace Orders State ---
   const [marketplaceOrders, setMarketplaceOrders] = useState<MarketplaceAdminOrder[]>([]);
@@ -872,25 +877,54 @@ export default function AdminPage() {
   // ==========================================
   // TAB 3: RIWAYAT TRANSAKSI LOGIC
   // ==========================================
-  const fetchTransactions = useCallback(async (page = 1) => {
-    if (!token) return;
-    setTxLoading(true);
-    try {
-      const res = await fetch(`${API_URL}/api/transactions?page=${page}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const d = await safeFetchJson(res);
-      if (d.success) {
-        setTransactions(d.data.transactions);
-        setTxTotalPages(d.data.pagination.totalPages);
-        setTxPage(page);
+  const fetchTransactions = useCallback(
+    async (
+      page = 1,
+      overrides?: {
+        q?: string;
+        date?: string;
+        month?: string;
+        status?: "ALL" | "PENDING" | "VALIDATED";
       }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setTxLoading(false);
-    }
-  }, [token]);
+    ) => {
+      if (!token) return;
+      setTxLoading(true);
+      try {
+        const qVal = overrides?.q !== undefined ? overrides.q : txSearch;
+        const dateVal = overrides?.date !== undefined ? overrides.date : txDate;
+        const monthVal = overrides?.month !== undefined ? overrides.month : txMonth;
+        const statusVal = overrides?.status !== undefined ? overrides.status : txStatusFilter;
+
+        const params = new URLSearchParams({ page: String(page) });
+        if (qVal.trim()) params.set("q", qVal.trim());
+        if (dateVal) params.set("date", dateVal);
+        if (!dateVal && monthVal) params.set("month", monthVal);
+        if (statusVal !== "ALL") params.set("status", statusVal);
+
+        const res = await fetch(`${API_URL}/api/transactions?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const d = await safeFetchJson(res);
+        if (d.success) {
+          setTransactions(d.data.transactions);
+          setTxTotalPages(d.data.pagination?.totalPages || 1);
+          setTxSummary(
+            d.data.summary || {
+              total_transactions: d.data.pagination?.total || d.data.transactions.length,
+              total_weight_kg: 0,
+              total_points: 0,
+            }
+          );
+          setTxPage(page);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setTxLoading(false);
+      }
+    },
+    [token, txSearch, txDate, txMonth, txStatusFilter]
+  );
 
   const fetchMarketplaceOrders = useCallback(async (page = 1) => {
     if (!token) return;
@@ -1085,137 +1119,124 @@ export default function AdminPage() {
     if (activeTab === "orders") fetchMarketplaceOrders(marketplaceOrderPage);
   }, [activeTab, user, fetchWarga, fetchTransactions, fetchB2bRequests, fetchAnalytics, fetchMarketplaceOrders, marketplaceOrderPage, ordersRefreshKey]);
 
-  return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950" ref={containerRef}>
-      {/* Navbar */}
-      <header className="admin-header sticky top-0 z-50 px-6 lg:px-10 h-16 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-card">
-        <Link href="/dashboard">
-          <Button variant="ghost" size="icon" className="rounded-full">
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-        </Link>
-        <div className="flex items-center gap-2">
-          <Leaf className="h-5 w-5 text-primary" />
-          <div className="flex flex-col">
-            <span className="font-heading font-bold text-base sm:text-lg leading-tight">
-              {!LOCK_ACTIVE_RW && user?.role === "SUPER_ADMIN"
-                ? "Super Admin Pusat"
-                : `Admin Panel RW ${ACTIVE_RW}`}
-            </span>
-            {(LOCK_ACTIVE_RW || user?.role !== "SUPER_ADMIN") && (
-              <span className="text-[11px] text-muted-foreground hidden sm:inline">
-                {getRwStation(ACTIVE_RW).name} · {getRwStation(ACTIVE_RW).areaLabel}
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="ml-auto flex items-center gap-3">
-          <ThemeToggle />
-          <NotificationBell />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              localStorage.removeItem("token");
-              localStorage.removeItem("user");
-              window.dispatchEvent(new Event("ecohub-auth-changed"));
-              router.push("/login");
-            }}
-            className="gap-1.5 text-muted-foreground hover:text-red-500 font-semibold"
-          >
-            <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">Log Out</span>
-          </Button>
-          <span className="text-xs font-bold uppercase text-primary bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
-            {!LOCK_ACTIVE_RW && user?.role === "SUPER_ADMIN" ? "SUPER ADMIN" : `Admin RW ${ACTIVE_RW}`}
-          </span>
-        </div>
-      </header>
+  const isSuperAdminView = !LOCK_ACTIVE_RW && user?.role === "SUPER_ADMIN";
+  const adminStation = getRwStation(ACTIVE_RW);
 
-      <main className="container mx-auto px-4 py-8 pb-24 md:pb-8 max-w-[1400px]">
-        {/* Tab Navigation */}
-        <div className="admin-header flex bg-muted/80 backdrop-blur-md rounded-2xl p-1.5 mb-8 border border-border shadow-inner overflow-x-auto gap-1">
-          <button
-            onClick={() => setActiveTab("overview")}
-            className={`flex-none md:flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
-              activeTab === "overview"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <Activity className="h-4 w-4" /> Overview
-          </button>
-          <button
-            onClick={() => setActiveTab("input")}
-            className={`flex-none md:flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
-              activeTab === "input"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <Recycle className="h-4 w-4" /> Input Sampah
-          </button>
-          <button
-            onClick={() => setActiveTab("warga")}
-            className={`flex-none md:flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
-              activeTab === "warga"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <User className="h-4 w-4" /> Daftar Warga
-          </button>
-          <button
-            onClick={() => setActiveTab("riwayat")}
-            className={`flex-none md:flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
-              activeTab === "riwayat"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <History className="h-4 w-4" /> Riwayat Transaksi
-          </button>
-          <button
-            onClick={() => setActiveTab("b2b")}
-            className={`flex-none md:flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
-              activeTab === "b2b"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <Building2 className="h-4 w-4" /> Pesanan B2B
-          </button>
-          <button
-            onClick={() => setActiveTab("orders")}
-            className={`flex-none md:flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
-              activeTab === "orders"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <ShoppingBag className="h-4 w-4" /> Pesanan Marketplace
-          </button>
-          <button
-            onClick={() => setActiveTab("produk")}
-            className={`flex-none md:flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
-              activeTab === "produk"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <Package className="h-4 w-4" /> Produk
-          </button>
-          <button
-            onClick={() => setActiveTab("laporan")}
-            className={`flex-none md:flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
-              activeTab === "laporan"
-                ? "bg-card text-primary shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-            }`}
-          >
-            <FileText className="h-4 w-4" /> Laporan &amp; Kas
-          </button>
-        </div>
+  const activeAdminTitleMap: Record<typeof activeTab, string> = {
+    overview: "Ringkasan Operasional RW",
+    input: "Input Setoran Sampah",
+    warga: "Daftar Warga",
+    riwayat: "Riwayat Transaksi Setoran",
+    orders: "Konfirmasi Pesanan Pasar Eco",
+    produk: "Kelola Produk Pasar Eco",
+    b2b: "Pesanan Mitra B2B",
+    laporan: "Laporan & Kas RW",
+  };
+
+  const adminSidebarSections = [
+    {
+      title: "Operasional RW",
+      items: [
+        {
+          id: "overview",
+          label: "Ringkasan",
+          icon: Activity,
+          active: activeTab === "overview",
+          onClick: () => setActiveTab("overview"),
+        },
+        {
+          id: "input",
+          label: "Input Setoran",
+          icon: Recycle,
+          active: activeTab === "input",
+          onClick: () => setActiveTab("input"),
+        },
+        {
+          id: "warga",
+          label: "Daftar Warga",
+          icon: User,
+          active: activeTab === "warga",
+          onClick: () => setActiveTab("warga"),
+        },
+        {
+          id: "riwayat",
+          label: "Riwayat Transaksi",
+          icon: History,
+          active: activeTab === "riwayat",
+          onClick: () => setActiveTab("riwayat"),
+        },
+      ],
+    },
+    {
+      title: "Niaga & Keuangan",
+      items: [
+        {
+          id: "orders",
+          label: "Pesanan Pasar Eco",
+          icon: ShoppingBag,
+          active: activeTab === "orders",
+          onClick: () => setActiveTab("orders"),
+        },
+        {
+          id: "produk",
+          label: "Kelola Produk",
+          icon: Package,
+          active: activeTab === "produk",
+          onClick: () => setActiveTab("produk"),
+        },
+        {
+          id: "b2b",
+          label: "Pesanan B2B",
+          icon: Building2,
+          active: activeTab === "b2b",
+          onClick: () => setActiveTab("b2b"),
+        },
+        {
+          id: "laporan",
+          label: "Laporan & Kas RW",
+          icon: FileText,
+          active: activeTab === "laporan",
+          onClick: () => setActiveTab("laporan"),
+        },
+      ],
+    },
+    {
+      title: "Tautan Cepat",
+      items: [
+        {
+          id: "portal-b2b",
+          label: "Portal B2B",
+          icon: Building2,
+          href: "/b2b",
+        },
+      ],
+    },
+  ];
+
+  const handleAdminLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    window.dispatchEvent(new Event("ecohub-auth-changed"));
+    router.push("/login");
+  };
+
+  return (
+    <div ref={containerRef}>
+      <RoleSidebarLayout
+        brandSubtitle={isSuperAdminView ? "Super Admin Pusat" : adminStation.name}
+        roleBadge={isSuperAdminView ? "Super Admin" : `Admin RW ${ACTIVE_RW}`}
+        accentTone="emerald"
+        activeTitle={activeAdminTitleMap[activeTab]}
+        activeSubtitle={
+          isSuperAdminView
+            ? "Manajemen Lintas RW Eco Hub"
+            : `${adminStation.name} · ${adminStation.areaLabel}`
+        }
+        sections={adminSidebarSections}
+        userName={user?.name || `Admin RW ${ACTIVE_RW}`}
+        userEmail={user?.email}
+        onLogout={handleAdminLogout}
+      >
 
         {/* ========================================== */}
         {/* TAB 0: OVERVIEW / DASHBOARD ANALYTICS */}
@@ -2329,6 +2350,125 @@ export default function AdminPage() {
         {/* ========================================== */}
         {activeTab === "riwayat" && (
           <div className="admin-card space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                <div className="lg:col-span-5 space-y-1.5">
+                  <Label htmlFor="tx-search" className="text-xs font-bold">
+                    Cari Warga / Kategori Sampah
+                  </Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="tx-search"
+                      placeholder="Cari nama warga, email, atau kategori..."
+                      value={txSearch}
+                      onChange={(e) => setTxSearch(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && fetchTransactions(1)}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => fetchTransactions(1)}
+                      disabled={txLoading}
+                      className="font-bold shrink-0"
+                    >
+                      <Search className="h-4 w-4 mr-1.5" /> Cari
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-3 space-y-1.5">
+                  <Label htmlFor="tx-date" className="text-xs font-bold">
+                    Filter Tanggal Spesifik
+                  </Label>
+                  <Input
+                    id="tx-date"
+                    type="date"
+                    value={txDate}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTxDate(val);
+                      if (val) setTxMonth("");
+                      fetchTransactions(1, { date: val, month: val ? "" : txMonth });
+                    }}
+                  />
+                </div>
+
+                <div className="lg:col-span-3 space-y-1.5">
+                  <Label htmlFor="tx-month" className="text-xs font-bold">
+                    Filter per Bulan
+                  </Label>
+                  <Input
+                    id="tx-month"
+                    type="month"
+                    value={txMonth}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTxMonth(val);
+                      if (val) setTxDate("");
+                      fetchTransactions(1, { month: val, date: val ? "" : txDate });
+                    }}
+                  />
+                </div>
+
+                <div className="lg:col-span-1 flex">
+                  {(txSearch || txDate || txMonth || txStatusFilter !== "ALL") && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setTxSearch("");
+                        setTxDate("");
+                        setTxMonth("");
+                        setTxStatusFilter("ALL");
+                        fetchTransactions(1, { q: "", date: "", month: "", status: "ALL" });
+                      }}
+                      className="w-full rounded-xl text-xs font-bold"
+                      title="Atur ulang semua filter"
+                    >
+                      Atur Ulang
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+                <div className="inline-flex items-center gap-1 rounded-xl bg-muted/70 p-1 border border-border">
+                  {(
+                    [
+                      { key: "ALL", label: "Semua Status" },
+                      { key: "VALIDATED", label: "Tervalidasi" },
+                      { key: "PENDING", label: "Menunggu" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        setTxStatusFilter(opt.key);
+                        fetchTransactions(1, { status: opt.key });
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        txStatusFilter === opt.key
+                          ? "bg-card text-primary shadow-sm border border-border"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <p className="text-xs font-medium text-muted-foreground">
+                  Menampilkan <span className="font-bold text-foreground">{transactions.length}</span> dari{" "}
+                  <span className="font-bold text-foreground">{txSummary.total_transactions}</span> transaksi · Total{" "}
+                  <span className="font-bold text-foreground">{txSummary.total_weight_kg} kg</span> ·{" "}
+                  <span className="font-bold text-primary">
+                    {txSummary.total_points.toLocaleString("id-ID")} poin
+                  </span>
+                </p>
+              </div>
+            </div>
+
             {txLoading ? (
               <div className="flex justify-center p-12">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -2340,8 +2480,8 @@ export default function AdminPage() {
                     <table className="w-full text-sm text-left">
                       <thead className="bg-muted/70 text-muted-foreground text-xs uppercase font-bold tracking-wider border-b border-border">
                         <tr>
-                          <th className="px-6 py-4">Warga & Status</th>
-                          <th className="px-6 py-4">Kategori & Berat</th>
+                          <th className="px-6 py-4">Warga &amp; Status</th>
+                          <th className="px-6 py-4">Kategori &amp; Berat</th>
                           <th className="px-6 py-4">Poin</th>
                           <th className="px-6 py-4">Tanggal</th>
                           <th className="px-6 py-4 text-right">Aksi</th>
@@ -2368,7 +2508,7 @@ export default function AdminPage() {
                               </div>
                             </td>
                             <td className="px-6 py-4 font-bold text-primary">
-                              +{tx.points_awarded} pts
+                              +{tx.points_awarded} poin
                             </td>
                             <td className="px-6 py-4 text-muted-foreground text-xs whitespace-nowrap">
                               {new Date(tx.created_at).toLocaleString("id-ID", {
@@ -2997,7 +3137,7 @@ export default function AdminPage() {
         {activeTab === "laporan" && (
           <LaporanTab token={token} rw={user?.rw} />
         )}
-      </main>
+      </RoleSidebarLayout>
     </div>
   );
 }

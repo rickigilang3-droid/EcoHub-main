@@ -1,6 +1,7 @@
 const prisma = require('../lib/prisma');
 const { ACTIVE_RW, LOCK_ACTIVE_RW, normalizeRw } = require('../lib/rwStations');
 const { computeDropOffBonuses } = require('../lib/pointEconomy');
+const { buildTransactionDateRange } = require('../lib/transactionFilter');
 
 async function getScopedAdminRw(req) {
   if (LOCK_ACTIVE_RW && (req.user?.role === 'ADMIN_RW' || req.user?.role === 'SUPER_ADMIN')) {
@@ -175,17 +176,34 @@ const getMyTransactions = async (req, res) => {
 // GET /api/transactions — Admin lihat transaksi (terfilter sesuai RW admin)
 const getAllTransactions = async (req, res) => {
   try {
-    const { page = 1, limit = 20, citizen_id, status, rw } = req.query;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const { page = 1, limit = 20, citizen_id, status, rw, q, date, month } = req.query;
+    const parsedPage = Math.max(1, parseInt(page) || 1);
+    const parsedLimit = Math.max(1, parseInt(limit) || 20);
+    const skip = (parsedPage - 1) * parsedLimit;
     const adminRw = await getScopedAdminRw(req);
     const rwFilter = LOCK_ACTIVE_RW ? ACTIVE_RW : (adminRw || normalizeRw(rw));
 
     const where = {};
     if (citizen_id) where.citizen_id = citizen_id;
-    if (status) where.status = status;
+    if (status && (status === 'PENDING' || status === 'VALIDATED')) where.status = status;
     if (rwFilter) where.citizen = { rw: rwFilter };
 
-    const [transactions, total] = await Promise.all([
+    const dateRange = buildTransactionDateRange({ date, month });
+    if (dateRange) {
+      where.created_at = dateRange;
+    }
+
+    const searchQuery = typeof q === 'string' ? q.trim() : '';
+    if (searchQuery) {
+      where.OR = [
+        { citizen: { name: { contains: searchQuery, mode: 'insensitive' } } },
+        { citizen: { email: { contains: searchQuery, mode: 'insensitive' } } },
+        { waste_category: { name: { contains: searchQuery, mode: 'insensitive' } } },
+        { notes: { contains: searchQuery, mode: 'insensitive' } },
+      ];
+    }
+
+    const [transactions, total, agg] = await Promise.all([
       prisma.dropOffTransaction.findMany({
         where,
         include: {
@@ -195,20 +213,29 @@ const getAllTransactions = async (req, res) => {
         },
         orderBy: { created_at: 'desc' },
         skip,
-        take: parseInt(limit),
+        take: parsedLimit,
       }),
       prisma.dropOffTransaction.count({ where }),
+      prisma.dropOffTransaction.aggregate({
+        where,
+        _sum: { weight_kg: true, points_awarded: true },
+      }),
     ]);
 
     res.json({
       success: true,
       data: {
         transactions,
+        summary: {
+          total_transactions: total,
+          total_weight_kg: Number((agg?._sum?.weight_kg || 0).toFixed(2)),
+          total_points: agg?._sum?.points_awarded || 0,
+        },
         pagination: {
           total,
-          page: parseInt(page),
-          limit: parseInt(limit),
-          totalPages: Math.ceil(total / parseInt(limit)),
+          page: parsedPage,
+          limit: parsedLimit,
+          totalPages: Math.max(1, Math.ceil(total / parsedLimit)),
         },
       },
     });

@@ -10,6 +10,9 @@ interface StatusBadgeProps {
     | "SHIPPED"
     | "COMPLETED"
     | "CANCELLED"
+    | "APPROVED"
+    | "PICKED_UP"
+    | "REJECTED"
     | "REGISTERED"
     | "ATTENDED";
   className?: string;
@@ -46,6 +49,18 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   },
   CANCELLED: {
     label: "Dibatalkan",
+    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  },
+  APPROVED: {
+    label: "Disetujui",
+    className: "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400",
+  },
+  PICKED_UP: {
+    label: "Sudah Dijemput",
+    className: "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400",
+  },
+  REJECTED: {
+    label: "Ditolak",
     className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
   },
   REGISTERED: {

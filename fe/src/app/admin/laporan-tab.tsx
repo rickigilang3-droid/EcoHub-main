@@ -154,9 +154,69 @@ function getLedgerTypeMeta(type: FinancialReportData["ledger"][number]["type"]) 
     };
   }
   return {
-    label: "Marketplace",
+    label: "Pasar Eco",
     badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
   };
+}
+
+function getLedgerStatusMeta(status: string) {
+  switch (status) {
+    case "PAID":
+      return {
+        label: "Dibayar",
+        badgeClass: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20",
+      };
+    case "PACKING":
+      return {
+        label: "Sedang Dikemas",
+        badgeClass: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20",
+      };
+    case "PACKAGED":
+      return {
+        label: "Siap Diambil / Dikirim",
+        badgeClass: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/20",
+      };
+    case "SHIPPED":
+      return {
+        label: "Sedang Dikirim",
+        badgeClass: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20",
+      };
+    case "COMPLETED":
+      return {
+        label: "Selesai",
+        badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
+      };
+    case "APPROVED":
+      return {
+        label: "Disetujui",
+        badgeClass: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20",
+      };
+    case "PICKED_UP":
+      return {
+        label: "Sudah Dijemput",
+        badgeClass: "bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/20",
+      };
+    case "PENDING":
+      return {
+        label: "Menunggu",
+        badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
+      };
+    case "CANCELLED":
+      return {
+        label: "Dibatalkan",
+        badgeClass: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20",
+      };
+    case "REJECTED":
+      return {
+        label: "Ditolak",
+        badgeClass: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20",
+      };
+    default:
+      return {
+        label: status,
+        badgeClass: "bg-muted text-foreground border-border",
+      };
+  }
 }
 
 export default function LaporanTab({
@@ -255,19 +315,19 @@ export default function LaporanTab({
       ["Omzet B2B Selesai/Terkunci (Rp)", report.b2b.completed_revenue_idr],
       ["Potensi Order B2B Pending (Rp)", report.b2b.pending_revenue_idr],
       ["Berat Material B2B Terjual (kg)", report.b2b.realized_weight_kg],
-      ["Kas Tunai Marketplace (Rp)", report.marketplace.cash_revenue_idr],
+      ["Kas Tunai Pasar Eco (Rp)", report.marketplace.cash_revenue_idr],
       ["Total Kas Masuk RW (Rp)", report.treasury.total_cash_in_idr],
-      ["Poin Warga Ditukar (pts)", report.marketplace.points_redeemed],
+      ["Poin Warga Ditukar (poin)", report.marketplace.points_redeemed],
       ["Nilai Penukaran Poin (Rp)", report.marketplace.points_redeemed_idr],
       ["Total Setoran Sampah Warga (kg)", report.dropoffs.total_weight_kg],
-      ["Eco-Points Diterbitkan ke Warga (pts)", report.dropoffs.points_issued],
+      ["Eco-Points Diterbitkan ke Warga (poin)", report.dropoffs.points_issued],
       ["Nilai Poin Diterbitkan (Rp)", report.dropoffs.points_issued_idr],
       ["Surplus Operasional B2B vs Poin Terbit (Rp)", report.treasury.operational_margin_idr],
-      ["Kewajiban Saldo Poin Warga Beredar (pts)", report.treasury.outstanding_points],
+      ["Kewajiban Saldo Poin Warga Beredar (poin)", report.treasury.outstanding_points],
       ["Estimasi Nilai Kewajiban Poin (Rp)", report.treasury.outstanding_points_liability_idr],
       [],
       ["ARUS KAS & TONASE 6 BULAN TERAKHIR"],
-      ["Bulan", "Tahun", "Omzet B2B (Rp)", "Kas Marketplace (Rp)", "Nilai Tukar Poin (Rp)", "Setoran Sampah (kg)"],
+      ["Bulan", "Tahun", "Omzet B2B (Rp)", "Kas Pasar Eco (Rp)", "Nilai Tukar Poin (Rp)", "Setoran Sampah (kg)"],
       ...report.monthly_cashflow.map((m) => [
         m.month,
         m.year,
@@ -296,7 +356,7 @@ export default function LaporanTab({
         entry.description,
         entry.cash_idr,
         entry.points,
-        entry.status,
+        getLedgerStatusMeta(entry.status).label,
       ]),
     ];
 
@@ -371,7 +431,7 @@ export default function LaporanTab({
               <td>${escapeHtml(getLedgerTypeMeta(entry.type).label)}</td>
               <td>${escapeHtml(entry.party_name)} — ${escapeHtml(entry.description)}</td>
               <td class="num">${entry.cash_idr > 0 ? escapeHtml(formatRupiah(entry.cash_idr)) : "-"}</td>
-              <td class="num">${entry.points > 0 ? `${escapeHtml(entry.points.toLocaleString("id-ID"))} pts` : "-"}</td>
+              <td class="num">${entry.points > 0 ? `${escapeHtml(entry.points.toLocaleString("id-ID"))} poin` : "-"}</td>
             </tr>`
             )
             .join("")
@@ -617,7 +677,7 @@ export default function LaporanTab({
               className="gap-1.5 rounded-xl font-bold"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              Refresh
+              Muat Ulang
             </Button>
             <Button
               variant="outline"
@@ -627,7 +687,7 @@ export default function LaporanTab({
               className="gap-1.5 rounded-xl font-bold"
             >
               <Download className="h-4 w-4" />
-              Export CSV
+              Ekspor CSV
             </Button>
             <Button
               size="sm"
@@ -674,7 +734,7 @@ export default function LaporanTab({
                 {report.b2b.realized_weight_kg} kg terjual · {report.b2b.counts.completed} selesai,{" "}
                 {report.b2b.counts.active} berjalan
                 {report.b2b.pending_revenue_idr > 0
-                  ? ` · Pending ${formatRupiah(report.b2b.pending_revenue_idr)}`
+                  ? ` · Menunggu ${formatRupiah(report.b2b.pending_revenue_idr)}`
                   : ""}
               </p>
             </div>
@@ -682,7 +742,7 @@ export default function LaporanTab({
             <div className="bg-card border border-border rounded-2xl p-5 shadow-xs space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Kas Tunai Marketplace
+                  Kas Tunai Pasar Eco
                 </span>
                 <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                   <ShoppingBag className="h-4 w-4" />
@@ -692,7 +752,7 @@ export default function LaporanTab({
                 {formatRupiah(report.marketplace.cash_revenue_idr)}
               </div>
               <p className="text-xs text-muted-foreground">
-                {report.marketplace.counts.total_valid} order valid ({report.marketplace.counts.product_orders} barang,{" "}
+                {report.marketplace.counts.total_valid} pesanan sah ({report.marketplace.counts.product_orders} barang,{" "}
                 {report.marketplace.counts.voucher_orders} voucher) · Ongkir{" "}
                 {formatRupiah(report.marketplace.shipping_revenue_idr)}
               </p>
@@ -708,11 +768,11 @@ export default function LaporanTab({
                 </div>
               </div>
               <div className="text-2xl font-heading font-black text-foreground tabular-nums">
-                {report.marketplace.points_redeemed.toLocaleString("id-ID")} pts
+                {report.marketplace.points_redeemed.toLocaleString("id-ID")} poin
               </div>
               <p className="text-xs text-muted-foreground">
                 Setara {formatRupiah(report.marketplace.points_redeemed_idr)} · Terbit{" "}
-                {report.dropoffs.points_issued.toLocaleString("id-ID")} pts dari setoran
+                {report.dropoffs.points_issued.toLocaleString("id-ID")} poin dari setoran
               </p>
             </div>
 
@@ -729,7 +789,7 @@ export default function LaporanTab({
                 {formatRupiah(report.treasury.outstanding_points_liability_idr)}
               </div>
               <p className="text-xs text-muted-foreground">
-                {report.treasury.outstanding_points.toLocaleString("id-ID")} pts beredar ·{" "}
+                {report.treasury.outstanding_points.toLocaleString("id-ID")} poin beredar ·{" "}
                 <span
                   className={
                     report.treasury.operational_margin_idr >= 0
@@ -754,11 +814,11 @@ export default function LaporanTab({
                 {formatRupiah(report.treasury.total_cash_in_idr)}
               </p>
               <p className="text-xs text-emerald-50/90">
-                Gabungan penjualan B2B terealisasi ({formatRupiah(report.b2b.realized_revenue_idr)}) dan pembayaran tunai Marketplace ({formatRupiah(report.marketplace.cash_revenue_idr)}).
+                Gabungan penjualan B2B terealisasi ({formatRupiah(report.b2b.realized_revenue_idr)}) dan pembayaran tunai Pasar Eco ({formatRupiah(report.marketplace.cash_revenue_idr)}).
               </p>
             </div>
             <div className="bg-white/15 backdrop-blur-xs rounded-xl px-4 py-3 text-xs space-y-1 shrink-0">
-              <div className="font-bold">Rate Konversi Aktif</div>
+              <div className="font-bold">Nilai Konversi Aktif</div>
               <div>1 Eco-Point = {formatRupiah(report.treasury.point_value_idr)}</div>
               <div>{report.dropoffs.total_transactions} setoran · {report.dropoffs.total_weight_kg} kg</div>
             </div>
@@ -774,7 +834,7 @@ export default function LaporanTab({
                     Arus Kas &amp; Tonase 6 Bulan Terakhir
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Perbandingan omzet B2B, kas Marketplace, dan nilai penukaran poin tiap bulan.
+                    Perbandingan omzet B2B, kas Pasar Eco, dan nilai penukaran poin tiap bulan.
                   </p>
                 </div>
               </div>
@@ -876,7 +936,7 @@ export default function LaporanTab({
                     [
                       { key: "ALL", label: "Semua" },
                       { key: "B2B_SALE", label: "Penjualan B2B" },
-                      { key: "MARKETPLACE", label: "Marketplace & Voucher" },
+                      { key: "MARKETPLACE", label: "Pasar Eco & Voucher" },
                     ] as const
                   ).map((chip) => (
                     <button
@@ -899,7 +959,7 @@ export default function LaporanTab({
                   <Input
                     value={ledgerSearch}
                     onChange={(e) => setLedgerSearch(e.target.value)}
-                    placeholder="Cari ref, mitra, warga..."
+                    placeholder="Cari referensi, mitra, warga..."
                     className="pl-8 h-9 text-xs rounded-xl w-full sm:w-56"
                   />
                 </div>
@@ -916,6 +976,7 @@ export default function LaporanTab({
                 <div className="space-y-3 md:hidden">
                   {filteredLedger.map((entry) => {
                     const meta = getLedgerTypeMeta(entry.type);
+                    const statusMeta = getLedgerStatusMeta(entry.status);
                     return (
                       <div
                         key={entry.id}
@@ -925,20 +986,23 @@ export default function LaporanTab({
                           <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${meta.badgeClass}`}>
                             {meta.label}
                           </span>
-                          <span className="text-[11px] text-muted-foreground">
-                            {formatDateTime(entry.created_at)}
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${statusMeta.badgeClass}`}>
+                            {statusMeta.label}
                           </span>
                         </div>
-                        <div className="text-xs font-mono text-muted-foreground">{entry.ref}</div>
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span className="font-mono">{entry.ref}</span>
+                          <span>{formatDateTime(entry.created_at)}</span>
+                        </div>
                         <div className="text-sm font-bold text-foreground">{entry.party_name}</div>
                         <div className="text-xs text-muted-foreground">{entry.description}</div>
                         <div className="flex items-center justify-between pt-1 border-t border-border/60 text-xs">
                           <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                            {entry.cash_idr > 0 ? `+${formatRupiah(entry.cash_idr)}` : "Rp 0 (Full Poin)"}
+                            {entry.cash_idr > 0 ? `+${formatRupiah(entry.cash_idr)}` : "Rp 0 (Poin Penuh)"}
                           </span>
                           {entry.points > 0 && (
                             <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                              {entry.points.toLocaleString("id-ID")} pts
+                              {entry.points.toLocaleString("id-ID")} poin
                             </span>
                           )}
                         </div>
@@ -964,6 +1028,7 @@ export default function LaporanTab({
                     <tbody className="divide-y divide-border/60">
                       {filteredLedger.map((entry) => {
                         const meta = getLedgerTypeMeta(entry.type);
+                        const statusMeta = getLedgerStatusMeta(entry.status);
                         return (
                           <tr key={entry.id} className="hover:bg-muted/30 transition-colors">
                             <td className="py-2.5 px-2 whitespace-nowrap text-muted-foreground">
@@ -987,11 +1052,11 @@ export default function LaporanTab({
                               {entry.cash_idr > 0 ? formatRupiah(entry.cash_idr) : "-"}
                             </td>
                             <td className="py-2.5 px-2 text-right font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-                              {entry.points > 0 ? `${entry.points.toLocaleString("id-ID")} pts` : "-"}
+                              {entry.points > 0 ? `${entry.points.toLocaleString("id-ID")} poin` : "-"}
                             </td>
-                            <td className="py-2.5 px-2 text-right">
-                              <span className="px-2 py-0.5 rounded-md bg-muted text-foreground font-semibold">
-                                {entry.status}
+                            <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                              <span className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full border font-bold ${statusMeta.badgeClass}`}>
+                                {statusMeta.label}
                               </span>
                             </td>
                           </tr>
