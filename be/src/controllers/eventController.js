@@ -8,7 +8,7 @@ const getEvents = async (req, res) => {
     
     const [events, total] = await Promise.all([
       prisma.event.findMany({
-        where: { is_active: true },
+        where: { is_active: true, date: { gte: new Date() } },
         include: {
           _count: { select: { participants: true } },
         },
@@ -40,6 +40,13 @@ const getEvents = async (req, res) => {
 // GET /api/events/my — Joined events for authenticated citizen
 const getMyEvents = async (req, res) => {
   try {
+    if (req.user?.role === 'ADMIN_RW' || req.user?.role === 'SUPER_ADMIN') {
+      return res.status(403).json({
+        success: false,
+        message: 'Fitur Volunteer tidak tersedia untuk akun Admin RW.',
+      });
+    }
+
     const citizenId = req.user.id;
     
     const participations = await prisma.eventParticipant.findMany({
@@ -115,6 +122,13 @@ const createEvent = async (req, res) => {
 // POST /api/events/:id/join — RSVP to an event (Citizen)
 const joinEvent = async (req, res) => {
   try {
+    if (req.user?.role !== 'CITIZEN') {
+      return res.status(403).json({
+        success: false,
+        message: 'Fitur Volunteer hanya tersedia untuk akun Warga.',
+      });
+    }
+
     const { id } = req.params;
     const citizenId = req.user.id;
     
@@ -125,6 +139,10 @@ const joinEvent = async (req, res) => {
     
     if (!event || !event.is_active) {
       return res.status(404).json({ success: false, message: 'Event tidak ditemukan atau sudah tidak aktif' });
+    }
+
+    if (event.date <= new Date()) {
+      return res.status(400).json({ success: false, message: 'Pendaftaran event ini sudah ditutup' });
     }
     
     if (event.max_attendees && event._count.participants >= event.max_attendees) {

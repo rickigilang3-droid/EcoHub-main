@@ -1,9 +1,17 @@
 const prisma = require('../lib/prisma');
+const { ACTIVE_RW, LOCK_ACTIVE_RW, normalizeRw } = require('../lib/rwStations');
+const {
+  PRIORITY_WASTE_CATEGORIES,
+  PRIORITY_BONUS_RATE,
+  STREAK_TARGET_WEEKS,
+  STREAK_BONUS_POINTS,
+} = require('../lib/pointEconomy');
 
-// GET /api/leaderboard — Top 20 users by points this month
+// GET /api/leaderboard — Top 20 users by points this month (optional ?rw=01..06 filter)
 const getLeaderboard = async (req, res) => {
   try {
-    const { month, year } = req.query;
+    const { month, year, rw } = req.query;
+    const rwFilter = LOCK_ACTIVE_RW ? ACTIVE_RW : normalizeRw(rw);
     const now = new Date();
     const targetMonth = month ? parseInt(month) - 1 : now.getMonth();
     const targetYear = year ? parseInt(year) : now.getFullYear();
@@ -17,6 +25,7 @@ const getLeaderboard = async (req, res) => {
       where: {
         created_at: { gte: startDate, lt: endDate },
         status: 'VALIDATED',
+        ...(rwFilter ? { citizen: { rw: rwFilter } } : {}),
       },
       _sum: { weight_kg: true, points_awarded: true },
       _count: { id: true },
@@ -28,7 +37,7 @@ const getLeaderboard = async (req, res) => {
     const userIds = leaderboard.map(l => l.citizen_id);
     const users = await prisma.user.findMany({
       where: { id: { in: userIds } },
-      select: { id: true, name: true, email: true, eco_points: true },
+      select: { id: true, name: true, email: true, rw: true, eco_points: true },
     });
     
     const userMap = Object.fromEntries(users.map(u => [u.id, u]));
@@ -44,6 +53,7 @@ const getLeaderboard = async (req, res) => {
     res.json({
       success: true,
       data: {
+        rw: rwFilter || null,
         leaderboard: data,
         period: {
           month: targetMonth + 1,
@@ -83,12 +93,33 @@ const getMonthlyStats = async (req, res) => {
       where: {
         created_at: { gte: startDate, lt: endDate },
         status: 'VALIDATED',
+        ...(LOCK_ACTIVE_RW ? { citizen: { rw: ACTIVE_RW } } : {}),
       },
       _sum: { points_awarded: true },
       orderBy: { _sum: { points_awarded: 'desc' } },
     });
     
     const rank = allMonthly.findIndex(e => e.citizen_id === userId) + 1;
+
+    // Weekly consistency streak (active distinct weeks in last 28 days)
+    const fourWeeksAgo = new Date();
+    fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
+    const recentStreakTx = await prisma.dropOffTransaction.findMany({
+      where: {
+        citizen_id: userId,
+        status: 'VALIDATED',
+        created_at: { gte: fourWeeksAgo },
+      },
+      select: { created_at: true },
+    });
+    const activeWeekSet = new Set();
+    recentStreakTx.forEach((tx) => {
+      const d = new Date(tx.created_at);
+      const start = new Date(d);
+      start.setDate(d.getDate() - d.getDay());
+      activeWeekSet.add(start.toISOString().slice(0, 10));
+    });
+    const streakWeeks = activeWeekSet.size;
     
     res.json({
       success: true,
@@ -99,6 +130,11 @@ const getMonthlyStats = async (req, res) => {
         rank: rank || null,
         total_participants: allMonthly.length,
         target_points: 500,
+        streak_weeks: streakWeeks,
+        streak_target_weeks: STREAK_TARGET_WEEKS,
+        streak_bonus_points: STREAK_BONUS_POINTS,
+        priority_categories: PRIORITY_WASTE_CATEGORIES,
+        priority_bonus_pct: Math.round(PRIORITY_BONUS_RATE * 100),
       },
     });
   } catch (error) {

@@ -132,7 +132,7 @@ export const api = {
     apiFetch('/api/products', { method: 'POST', body: JSON.stringify(data) }),
   
   // Orders
-  createOrder: (data: { product_id: string; quantity?: number; points_used?: number }) =>
+  createOrder: (data: { product_id: string; quantity?: number; points_used?: number; redeem_full?: boolean }) =>
     apiFetch('/api/orders', { method: 'POST', body: JSON.stringify(data) }),
   getMyOrders: (params?: { page?: number }) =>
     apiFetch(`/api/orders/my?page=${params?.page || 1}`),
@@ -148,9 +148,39 @@ export const api = {
   // AI Chatbot
   sendChatMessage: (message: string) => apiFetch('/api/chat', { method: 'POST', body: JSON.stringify({ message }) }),
 
-  // B2B Waste Stock
-  getB2BWasteStock: () => apiFetch('/api/b2b/waste-stock'),
-  submitB2BBuyRequest: (data: { waste_category_id: string; target_weight_kg: number; notes?: string }) => apiFetch('/api/b2b/buy-request', { method: 'POST', body: JSON.stringify(data) }),
+  // B2B Waste Stock & Supply Chain
+  getB2BWasteStock: (rw?: string) =>
+    apiFetch(rw ? `/api/b2b/waste-stock?rw=${encodeURIComponent(rw)}` : '/api/b2b/waste-stock'),
+  getB2BRequests: (params?: { status?: string; search?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.status) sp.set('status', params.status);
+    if (params?.search) sp.set('search', params.search);
+    const qs = sp.toString();
+    return apiFetch(`/api/b2b/requests${qs ? `?${qs}` : ''}`);
+  },
+  submitB2BBuyRequest: (data: {
+    waste_category_id: string;
+    target_weight_kg: number;
+    notes?: string;
+    rw?: string;
+    company_name?: string;
+    contact_phone?: string;
+    pickup_schedule?: string;
+    vehicle_type?: string;
+  }) => apiFetch('/api/b2b/buy-request', { method: 'POST', body: JSON.stringify(data) }),
+  cancelB2BRequest: (id: string, reason?: string) =>
+    apiFetch(`/api/b2b/requests/${encodeURIComponent(id)}/cancel`, {
+      method: 'PATCH',
+      body: JSON.stringify({ reason }),
+    }),
+  updateB2BRequestStatus: (
+    id: string,
+    data: { status: 'PICKED_UP' | 'COMPLETED'; actual_weight_kg?: number; notes?: string }
+  ) =>
+    apiFetch(`/api/b2b/requests/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
 };
 
 export default api;

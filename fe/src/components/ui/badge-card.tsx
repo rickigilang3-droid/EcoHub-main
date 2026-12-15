@@ -18,13 +18,15 @@ export function BadgeCard({ icon, name, description, unlocked, progress, target,
   if (compact) {
     return (
       <div
-        className={`flex flex-col items-center gap-1 p-3 rounded-lg border transition-all min-w-[80px] ${
+        className={`flex flex-col items-center justify-center gap-1 p-3 rounded-xl border transition-all min-w-[84px] ${
           unlocked
-            ? "bg-accent/10 border-accent/30 shadow-sm"
-            : "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 opacity-50"
+            ? "bg-amber-500/10 border-amber-500/30 shadow-sm"
+            : "bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 opacity-60"
         }`}
       >
-        <span className="text-2xl">{unlocked ? icon : ""}</span>
+        <span className="text-2xl flex items-center justify-center h-8">
+          {unlocked ? icon : <Lock className="h-4 w-4 text-muted-foreground" />}
+        </span>
         <span className={`text-xs font-bold text-center leading-tight ${unlocked ? "text-foreground" : "text-muted-foreground"}`}>
           {name}
         </span>
@@ -34,14 +36,14 @@ export function BadgeCard({ icon, name, description, unlocked, progress, target,
 
   return (
     <div
-      className={`flex items-center gap-4 p-4 rounded-lg border transition-all ${
+      className={`flex items-center gap-4 p-4 rounded-xl border transition-all ${
         unlocked
-          ? "bg-accent/5 border-accent/20 shadow-sm"
-          : "bg-slate-50  border-slate-200 dark:border-slate-700"
+          ? "bg-amber-500/5 border-amber-500/20 shadow-sm"
+          : "bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800"
       }`}
     >
       <div className={`w-12 h-12 flex items-center justify-center rounded-xl text-2xl ${
-        unlocked ? "bg-accent/10" : "bg-slate-200 dark:bg-slate-700"
+        unlocked ? "bg-amber-500/10" : "bg-slate-200 dark:bg-slate-800"
       }`}>
         {unlocked ? icon : <Lock className="h-5 w-5 text-muted-foreground" />}
       </div>
@@ -52,7 +54,7 @@ export function BadgeCard({ icon, name, description, unlocked, progress, target,
           <div className="mt-2">
             <div className="h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
               <div
-                className="h-full bg-card border border-border rounded-full transition-all duration-500"
+                className="h-full bg-primary rounded-full transition-all duration-500"
                 style={{ width: `${percentage}%` }}
               />
             </div>
@@ -61,7 +63,7 @@ export function BadgeCard({ icon, name, description, unlocked, progress, target,
         )}
       </div>
       {unlocked && (
-        <span className="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-full"> Diraih</span>
+        <span className="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-full">Diraih</span>
       )}
     </div>
   );

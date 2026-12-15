@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Bot, X, Send, Sparkles, User, Loader2 } from "lucide-react";
+import { Bot, X, Send, User, Loader2 } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { safeFetchJson } from "@/lib/api";
+import { INITIAL_STATIONS } from "@/lib/rw-stations";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
@@ -31,17 +33,51 @@ function formatMarkdownText(text: string) {
 }
 
 export function ChatWidget() {
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
+  const [marketplaceResultsVisible, setMarketplaceResultsVisible] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       sender: "bot",
-      text: "**Halo! Saya Eco-Assistant AI**\n\nAda yang bisa saya bantu seputar pemilahan sampah, metrik poin, lokasi Pos RW, atau katalog produk hari ini?",
+      text: "**Halo! Saya Eco-Assistant**\n\nTanyakan lokasi/jadwal Pos RW, cara memilah sampah, nilai dan penukaran Eco-Points, produk Marketplace, kegiatan, badge, atau layanan B2B.",
       time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
     },
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const hideFloatingAction =
+    pathname.startsWith("/checkout") ||
+    (pathname === "/marketplace" && marketplaceResultsVisible);
+
+  useEffect(() => {
+    if (pathname !== "/marketplace") return;
+
+    const results = document.getElementById("marketplace-product-results");
+    if (!results) return;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      const resultsAreVisible = entry.isIntersecting;
+      setMarketplaceResultsVisible(resultsAreVisible);
+      if (resultsAreVisible) setIsOpen(false);
+    });
+
+    observer.observe(results);
+    return () => observer.disconnect();
+  }, [pathname]);
+
+  const getProfileRw = () => {
+    try {
+      const storedUser: unknown = JSON.parse(localStorage.getItem("user") || "null");
+      if (typeof storedUser === "object" && storedUser !== null && "rw" in storedUser && typeof storedUser.rw === "string") {
+        return storedUser.rw;
+      }
+    } catch (error) {
+      console.warn("Could not read the saved RW for Eco-Assistant:", error);
+    }
+
+    return undefined;
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -63,7 +99,20 @@ export function ChatWidget() {
       const res = await fetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: msg }),
+        body: JSON.stringify({
+          message: msg,
+          userRw: getProfileRw(),
+          stations: INITIAL_STATIONS.map(({ rwCode, rw, name, areaLabel, address, status, schedule, pic_name }) => ({
+            rwCode,
+            rw,
+            name,
+            areaLabel,
+            address,
+            status,
+            schedule,
+            pic_name,
+          })),
+        }),
       });
       const data = await safeFetchJson(res);
 
@@ -81,7 +130,7 @@ export function ChatWidget() {
           ...prev,
           {
             sender: "bot",
-            text: "Maaf, terjadi kesalahan pada server assistant.",
+            text: data.message || "Maaf, jawaban belum tersedia. Coba tanyakan dengan kalimat yang lebih singkat.",
             time: timeStr,
           },
         ]);
@@ -91,7 +140,7 @@ export function ChatWidget() {
         ...prev,
         {
           sender: "bot",
-          text: "Maaf, terjadi gangguan koneksi.",
+          text: "Koneksi ke Eco-Assistant terputus. Periksa jaringan lalu coba kirim pesan lagi.",
           time: timeStr,
         },
       ]);
@@ -101,27 +150,29 @@ export function ChatWidget() {
   };
 
   const suggestions = [
-    "Di mana lokasi Pos RW?",
-    "Berapa poin minyak jelantah?",
-    "Berapa poin sampah e-Waste?",
-    "Syarat setor botol plastik PET?",
-    "Berapa poin kardus & kertas?",
-    "Siapa penandatangan sertifikat?",
-    "Katalog barang Marketplace?",
-    "Cara dapat poin dari Event?",
-    "Gimana cara dapet badge?",
-    "Berapa target poin bulanan?",
+    "Pos RW 04 buka kapan?",
+    "Sampah apa saja yang diterima?",
+    "Bagaimana memilah botol PET?",
+    "Berapa poin minyak jelantah per kg?",
     "Berapa nilai 1 Eco-Point?",
-    "Apa itu B2B Bulk Waste Hub?",
+    "Cara bayar produk pakai poin?",
+    "Produk apa yang tersedia?",
+    "Ada kegiatan Volunteer Hub?",
+    "Poin setoran saya belum masuk",
   ];
 
   return (
     <>
       {/* Floating Action Button */}
-      <button
+      {!hideFloatingAction && <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="fixed bottom-6 right-6 z-[80] w-12 h-12 bg-primary text-primary-foreground rounded-full flex items-center justify-center shadow-md hover:bg-primary/90 transition-all duration-300"
+        className={`fixed bottom-20 right-5 z-[80] h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-all duration-300 hover:bg-primary/90 md:bottom-6 md:right-6 ${
+          pathname.startsWith("/b2b") ? "hidden md:flex" : "flex"
+        }`}
         aria-label="Tanya AI Eco-Assistant"
+        aria-expanded={isOpen}
+        aria-controls="eco-assistant-panel"
       >
         {isOpen ? (
           <X className="h-6 w-6" />
@@ -132,11 +183,11 @@ export function ChatWidget() {
             <span className="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full" />
           </div>
         )}
-      </button>
+      </button>}
 
       {/* Chat Window */}
-      {isOpen && (
-        <div className="fixed bottom-24 right-6 z-[80] w-full max-w-sm sm:max-w-md bg-card rounded-lg border border-border shadow-lg overflow-hidden flex flex-col h-[520px] transition-all duration-300">
+      {isOpen && !hideFloatingAction && (
+        <div id="eco-assistant-panel" role="dialog" aria-label="Eco-Assistant" className="fixed bottom-36 right-4 z-[80] flex h-[480px] max-h-[calc(100dvh-14rem)] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl transition-all duration-300 sm:max-w-md sm:h-[520px] md:bottom-24 md:right-6">
           {/* Header */}
           <div className="bg-card border-b border-border p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -149,7 +200,7 @@ export function ChatWidget() {
                 </h3>
               </div>
             </div>
-            <button onClick={() => setIsOpen(false)} className="text-muted-foreground hover:text-foreground transition-colors">
+            <button type="button" aria-label="Tutup Eco-Assistant" onClick={() => setIsOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -208,8 +259,10 @@ export function ChatWidget() {
             {suggestions.map((s, idx) => (
               <button
                 key={idx}
+                type="button"
                 onClick={() => handleSend(s)}
-                className="text-xs bg-muted hover:bg-muted/80 text-muted-foreground px-2.5 py-1.5 rounded-md whitespace-nowrap flex-shrink-0 font-medium transition-colors"
+                disabled={loading}
+                className="text-xs bg-muted hover:bg-muted/80 text-muted-foreground px-2.5 py-1.5 rounded-md whitespace-nowrap flex-shrink-0 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {s}
               </button>
@@ -219,10 +272,11 @@ export function ChatWidget() {
           {/* Input Bar */}
           <div className="p-3 bg-card border-t border-border flex gap-2">
             <Input
-              placeholder="Tanyakan seputar daur ulang..."
+              placeholder="Tanya tentang pos, sampah, poin, produk, atau kegiatan..."
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSend()}
+              maxLength={2000}
               className="flex-1 text-sm h-10"
               disabled={loading}
             />

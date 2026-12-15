@@ -10,6 +10,7 @@ import Link from "next/link";
 import { AuthLayout } from "@/components/auth-layout";
 import { Leaf } from "lucide-react";
 import { safeFetchJson } from "@/lib/api";
+import { ACTIVE_RW, LOCK_ACTIVE_RW } from "@/lib/rw-stations";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -41,14 +42,18 @@ export default function LoginPage() {
       const data = await safeFetchJson(res);
 
       if (data.success) {
+        const normalizedUser = LOCK_ACTIVE_RW
+          ? { ...data.data.user, rw: ACTIVE_RW }
+          : data.data.user;
         localStorage.setItem("token", data.data.token);
-        localStorage.setItem("user", JSON.stringify(data.data.user));
-        if (data.data.user?.role === "SUPER_ADMIN" || data.data.user?.role === "ADMIN_RW") {
+        localStorage.setItem("user", JSON.stringify(normalizedUser));
+        window.dispatchEvent(new Event("ecohub-auth-changed"));
+        if (normalizedUser?.role === "SUPER_ADMIN" || normalizedUser?.role === "ADMIN_RW") {
           router.push("/admin");
-        } else if (data.data.user?.role === "B2B_BUYER") {
+        } else if (normalizedUser?.role === "B2B_BUYER") {
           router.push("/b2b");
         } else {
-          router.push("/");
+          router.push("/dashboard");
         }
       } else {
         if (data.data?.require_otp) {
@@ -123,6 +128,7 @@ export default function LoginPage() {
             <Button type="submit" className="w-full h-11 text-base font-semibold shadow-md hover:shadow-lg transition-all active:scale-[0.98]" disabled={loading}>
               {loading ? "Memproses..." : "Masuk"}
             </Button>
+
           </form>
         </CardContent>
         <CardFooter className="flex justify-center pt-2 pb-6">

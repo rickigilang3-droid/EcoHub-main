@@ -5,18 +5,21 @@ import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, ShoppingBag, TreePine, Droplets, Minus, Plus, AlertCircle, CheckCircle2, Leaf } from "lucide-react";
+import { ArrowLeft, ShoppingBag, TreePine, Droplets, Minus, Plus, AlertCircle, CheckCircle2, Leaf, ShieldCheck } from "lucide-react";
 import { safeFetchJson } from "@/lib/api";
 import { useCart } from "@/context/CartContext";
+import { ECO_POINT_VALUE_IDR, isFullRedemptionAllowed, pointsRequiredForIdr, pointsToIdr } from "@/lib/eco-points";
 
 interface Product {
   id: string;
+  item_type: "PRODUCT" | "GROCERY" | "VOUCHER";
   name: string;
   description: string;
   price?: number;
   price_idr?: number;
   stock: number;
   max_point_discount: number;
+  allow_full_redemption?: boolean;
   image_url: string;
   category: string;
   carbon_saved_kg: number;
@@ -25,6 +28,12 @@ interface Product {
   impact_desc: string;
   seller?: {
     name: string;
+  };
+  user_quota?: {
+    groceryRemainingThisWeek: number;
+    groceryLimitPerWeek: number;
+    voucherRemainingThisMonth: number;
+    voucherLimitPerMonth: number;
   };
 }
 
@@ -44,6 +53,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
   
   const [quantity, setQuantity] = useState(1);
   const [pointsUsed, setPointsUsed] = useState(0);
+  const [redeemFull, setRedeemFull] = useState(false);
   const [orderStatus, setOrderStatus] = useState<{type: 'success' | 'error', message: string} | null>(null);
   const [isOrdering, setIsOrdering] = useState(false);
 
@@ -67,6 +77,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
           throw new Error(prodData.message || "Failed to fetch product");
         }
         setProduct(prodData.data);
+        setRedeemFull(false);
 
         // Fetch user points if logged in
         if (token) {
@@ -100,7 +111,25 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
     setIsOrdering(true);
     
     // Add item to cart with selected quantity and points
-    addToCart(product, quantity, pointsUsed);
+    const currentSubtotal = (product.price_idr ?? product.price ?? 0) * quantity;
+    const subtotalPts = Math.floor(currentSubtotal / ECO_POINT_VALUE_IDR);
+    const effectiveCap = (product.max_point_discount || 0) > 0
+      ? product.max_point_discount * quantity
+      : subtotalPts;
+    const selectedPoints = redeemFull
+      ? pointsRequiredForIdr(currentSubtotal)
+      : Math.min(
+          pointsUsed,
+          effectiveCap,
+          userPoints,
+          subtotalPts,
+        );
+    addToCart(
+      { ...product, price_idr: product.price_idr ?? product.price ?? 0 },
+      quantity,
+      selectedPoints,
+      redeemFull,
+    );
     
     // Redirect to checkout page so user can choose shipping & courier
     router.push("/checkout");
@@ -135,12 +164,32 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
 
   const productPrice = product.price_idr || product.price || 0;
   const subtotal = productPrice * quantity;
-  const maxAllowedPoints = Math.min(product.max_point_discount * quantity, userPoints, subtotal);
-  // Ensure points used doesn't exceed allowed limits if quantity changes
-  if (pointsUsed > maxAllowedPoints) {
-    setPointsUsed(maxAllowedPoints);
-  }
-  const finalPrice = subtotal - pointsUsed;
+  const subtotalPts = Math.floor(subtotal / ECO_POINT_VALUE_IDR);
+  const effectiveCap = (product.max_point_discount || 0) > 0
+    ? product.max_point_discount * quantity
+    : subtotalPts;
+  const maxAllowedPoints = Math.min(
+    effectiveCap,
+    userPoints,
+    subtotalPts,
+  );
+  const fullRedemptionAllowed = isFullRedemptionAllowed(product);
+  const fullRedemptionPoints = pointsRequiredForIdr(subtotal);
+  const effectivePointsUsed = redeemFull && fullRedemptionAllowed
+    ? fullRedemptionPoints
+    : Math.min(pointsUsed, maxAllowedPoints);
+  const pointDiscount = redeemFull && fullRedemptionAllowed
+    ? subtotal
+    : Math.min(subtotal, pointsToIdr(effectivePointsUsed));
+  const finalPrice = subtotal - pointDiscount;
+
+  const remainingQuota =
+    product.item_type === "GROCERY"
+      ? product.user_quota?.groceryRemainingThisWeek
+      : product.item_type === "VOUCHER"
+      ? product.user_quota?.voucherRemainingThisMonth
+      : undefined;
+  const quotaExceeded = effectivePointsUsed > 0 && remainingQuota !== undefined && quantity > remainingQuota;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 font-inter pb-20">
@@ -254,7 +303,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
             <Card className="bg-card   border-slate-200 dark:border-slate-800 rounded-lg shadow-sm">
               <CardContent className="p-6 sm:p-8 space-y-6">
                 {/* Quantity */}
-                <div className="flex items-center justify-between">
+                {product.item_type !== "VOUCHER" && <div className="flex items-center justify-between">
                   <span className="font-medium text-foreground ">Jumlah</span>
                   <div className="flex items-center gap-4 bg-slate-100 dark:bg-slate-800 rounded-full px-2 py-1">
                     <Button 
@@ -277,34 +326,109 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                       <Plus className="w-4 h-4" />
                     </Button>
                   </div>
-                </div>
+                </div>}
 
-                {/* Eco Points */}
-                {maxAllowedPoints > 0 && (
-                  <div className="space-y-4 border-t border-slate-100 dark:border-slate-800 pt-6">
-                    <div className="flex justify-between items-center">
-                      <span className="font-medium text-foreground ">Gunakan Eco-Points</span>
-                      <span className="text-sm text-accent bg-accent/10 px-2 py-1 rounded-md font-medium">
-                        Saldo: {userPoints} Pts
+                {/* Eco Points & Split Payment */}
+                <div className="space-y-4 border-t border-slate-100 dark:border-slate-800 pt-6">
+                  {product.item_type === "VOUCHER" && (
+                    <div className="rounded-lg border border-blue-500/25 bg-blue-500/5 p-3 text-xs text-muted-foreground space-y-1">
+                      <p className="font-semibold text-foreground">Voucher Digital Simulasi</p>
+                      <p>
+                        Bisa dibeli dengan <strong>Tunai, QRIS, Transfer/E-Wallet</strong>, <strong>Split Poin</strong>, atau <strong>100% Eco-Points</strong>. Kode hanya untuk demo Eco Hub.
+                      </p>
+                      {product.user_quota && (
+                        <p className="text-blue-700 dark:text-blue-300 font-medium">
+                          Kuota penukaran pakai poin bulan ini: {product.user_quota.voucherRemainingThisMonth}/{product.user_quota.voucherLimitPerMonth} voucher (beli 100% Tunai/QRIS tidak memotong kuota).
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center">
+                    <span className="font-medium text-foreground ">Split / Pakai Eco-Points</span>
+                    <span className="text-sm text-accent bg-accent/10 px-2 py-1 rounded-md font-medium">
+                      Saldo: {userPoints.toLocaleString("id-ID")} Pts
+                    </span>
+                  </div>
+                  {product.item_type === "GROCERY" && product.user_quota && (
+                    <div className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+                      Kuota sembako pakai poin: sisa {product.user_quota.groceryRemainingThisWeek}/{product.user_quota.groceryLimitPerWeek} item minggu ini (pembelian Tunai/QRIS bebas kuota).
+                    </div>
+                  )}
+                  {!redeemFull && maxAllowedPoints > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range"
+                          min="0"
+                          max={maxAllowedPoints}
+                          value={effectivePointsUsed}
+                          onChange={(e) => setPointsUsed(parseInt(e.target.value, 10) || 0)}
+                          className="w-full accent-accent"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={maxAllowedPoints}
+                          value={effectivePointsUsed}
+                          onChange={(e) => {
+                            const val = Math.max(0, Math.min(maxAllowedPoints, parseInt(e.target.value, 10) || 0));
+                            setPointsUsed(val);
+                          }}
+                          className="w-24 rounded-md border border-input bg-background px-2 py-1 text-right text-sm font-bold text-accent"
+                          aria-label="Jumlah Eco-Points untuk split"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPointsUsed(0)}
+                            className="rounded-md border border-border bg-muted/60 px-2 py-1 font-medium hover:bg-muted"
+                          >
+                            0 Poin (Bayar Penuh)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPointsUsed(maxAllowedPoints)}
+                            className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                          >
+                            Pakai Maks ({maxAllowedPoints.toLocaleString("id-ID")} pts)
+                          </button>
+                        </div>
+                        <span className="text-muted-foreground">
+                          1 Eco-Point = Rp100 · maks {maxAllowedPoints.toLocaleString("id-ID")} pts
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  {!redeemFull && maxAllowedPoints === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Saldo Eco-Points Anda 0 pts — lanjutkan pembelian dengan Tunai/COD, QRIS, Transfer Bank, atau E-Wallet di halaman checkout.
+                    </p>
+                  )}
+                  {fullRedemptionAllowed ? (
+                    <button
+                      type="button"
+                      onClick={() => setRedeemFull((current) => !current)}
+                      disabled={!redeemFull && userPoints < fullRedemptionPoints}
+                      className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {redeemFull
+                        ? `Batalkan tebus penuh · ${fullRedemptionPoints.toLocaleString("id-ID")} pts`
+                        : `Tebus penuh 100% poin · ${fullRedemptionPoints.toLocaleString("id-ID")} pts`}
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        1 Eco-Point = Rp100 · saldo {userPoints.toLocaleString("id-ID")} pts (atau biarkan off untuk bayar Tunai/QRIS/Split)
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-xs text-muted-foreground flex items-start gap-2">
+                      <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                      <span>
+                        Produk mitra UMKM ini mendukung pembayaran penuh <strong>Tunai / QRIS / Transfer / E-Wallet</strong> atau <strong>Split Poin</strong> s.d. <strong className="text-foreground">{maxAllowedPoints.toLocaleString("id-ID")} pts ({formatIDR(pointsToIdr(maxAllowedPoints))})</strong> agar margin pengrajin tetap sehat.
                       </span>
                     </div>
-                    
-                    <div className="flex items-center gap-4">
-                      <input 
-                        type="range" 
-                        min="0" 
-                        max={maxAllowedPoints}
-                        value={pointsUsed}
-                        onChange={(e) => setPointsUsed(parseInt(e.target.value))}
-                        className="w-full accent-accent"
-                      />
-                      <span className="w-16 text-right font-bold text-accent">{pointsUsed}</span>
-                    </div>
-                    <p className="text-xs text-foreground dark:text-foreground text-right">
-                      Max diskon untuk {quantity} item: {product.max_point_discount * quantity} Pts
-                    </p>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 {/* Summary */}
                 <div className="border-t border-slate-100 dark:border-slate-800 pt-6 space-y-3">
@@ -312,10 +436,10 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                     <span>Subtotal ({quantity} item)</span>
                     <span>{formatIDR(subtotal)}</span>
                   </div>
-                  {pointsUsed > 0 && (
+                  {effectivePointsUsed > 0 && (
                     <div className="flex justify-between text-accent font-medium">
                       <span>Diskon Poin</span>
-                      <span>-{formatIDR(pointsUsed)}</span>
+                      <span>-{formatIDR(pointDiscount)} ({effectivePointsUsed} pts)</span>
                     </div>
                   )}
                   <div className="flex justify-between text-xl font-bold text-foreground  pt-2 border-t border-dashed border-slate-200 dark:border-slate-700">
@@ -337,12 +461,23 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                 )}
 
                 {/* Submit Button */}
+                {quotaExceeded && (
+                  <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                    Kuota penukaran periode ini tersisa {remainingQuota} item. Kurangi jumlah pesanan.
+                  </p>
+                )}
                 <Button 
                   className="w-full h-14 rounded-lg text-lg font-bold shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all"
                   onClick={handleCheckout}
-                  disabled={isOrdering || product.stock < 1}
+                  disabled={isOrdering || product.stock < 1 || quotaExceeded}
                 >
-                  {isOrdering ? 'Memproses...' : (product.stock < 1 ? 'Stok Habis' : 'Beli Sekarang')}
+                  {quotaExceeded
+                    ? "Kuota Periode Penuh"
+                    : isOrdering
+                    ? "Memproses..."
+                    : product.item_type === "VOUCHER" && finalPrice === 0
+                    ? "Tukar Voucher dengan Poin"
+                    : "Beli / Lanjut ke Checkout"}
                 </Button>
 
               </CardContent>

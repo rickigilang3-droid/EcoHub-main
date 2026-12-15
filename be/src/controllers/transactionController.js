@@ -1,4 +1,19 @@
 const prisma = require('../lib/prisma');
+const { ACTIVE_RW, LOCK_ACTIVE_RW, normalizeRw } = require('../lib/rwStations');
+const { computeDropOffBonuses } = require('../lib/pointEconomy');
+
+async function getScopedAdminRw(req) {
+  if (LOCK_ACTIVE_RW && (req.user?.role === 'ADMIN_RW' || req.user?.role === 'SUPER_ADMIN')) {
+    return ACTIVE_RW;
+  }
+  if (req.user?.role !== 'ADMIN_RW') return null;
+  if (req.user.rw) return normalizeRw(req.user.rw);
+  const admin = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: { rw: true },
+  });
+  return normalizeRw(admin?.rw) || ACTIVE_RW;
+}
 
 // POST /api/transactions — Admin input transaksi baru
 const createTransaction = async (req, res) => {
@@ -23,6 +38,14 @@ const createTransaction = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User tidak ditemukan' });
     }
 
+    const adminRw = await getScopedAdminRw(req);
+    if (adminRw && citizen.rw && citizen.rw !== adminRw) {
+      return res.status(403).json({
+        success: false,
+        message: `Admin Pos RW ${adminRw} hanya dapat mencatat setoran warga RW ${adminRw} (warga terdaftar di RW ${citizen.rw}).`,
+      });
+    }
+
     // Cek kategori ada
     const category = await prisma.wasteCategory.findUnique({ where: { id: waste_category_id } });
     if (!category) {
@@ -30,7 +53,16 @@ const createTransaction = async (req, res) => {
     }
 
     const parsedWeight = parseFloat(weight_kg);
-    const pointsAwarded = Math.round(parsedWeight * category.point_per_kg);
+    const basePoints = Math.round(parsedWeight * category.point_per_kg);
+    const bonusInfo = await computeDropOffBonuses(citizen_id, category.name, basePoints);
+    const pointsAwarded = bonusInfo.totalPoints;
+
+    const bonusLabels = [];
+    if (bonusInfo.priorityBonus > 0) bonusLabels.push(`+${bonusInfo.priorityBonus} bonus sampah prioritas`);
+    if (bonusInfo.streakBonus > 0) bonusLabels.push(`+${bonusInfo.streakBonus} bonus konsistensi 4 minggu`);
+    const enrichedNotes = [notes, bonusLabels.length > 0 ? `[${bonusLabels.join(', ')}]` : null]
+      .filter(Boolean)
+      .join(' ') || null;
 
     let transaction;
 
@@ -43,7 +75,7 @@ const createTransaction = async (req, res) => {
           waste_category_id,
           weight_kg: parsedWeight,
           points_awarded: pointsAwarded,
-          notes: notes || null,
+          notes: enrichedNotes,
           photo_url: photo_url || null,
           status: 'PENDING',
         },
@@ -70,7 +102,7 @@ const createTransaction = async (req, res) => {
           waste_category_id,
           weight_kg: parsedWeight,
           points_awarded: pointsAwarded,
-          notes: notes || null,
+          notes: enrichedNotes,
           photo_url: photo_url || null,
           status: 'VALIDATED',
         },
@@ -88,10 +120,12 @@ const createTransaction = async (req, res) => {
     
     transaction = created;
 
+    const bonusSummary = bonusLabels.length > 0 ? ` (termasuk ${bonusLabels.join(' & ')})` : '';
     res.status(201).json({
       success: true,
-      message: `Transaksi berhasil! ${citizen.name} mendapatkan ${pointsAwarded} Eco-Points.`,
+      message: `Transaksi berhasil! ${citizen.name} mendapatkan ${pointsAwarded} Eco-Points${bonusSummary}.`,
       data: transaction,
+      bonus: bonusInfo,
     });
   } catch (error) {
     console.error('Create transaction error:', error);
@@ -138,23 +172,26 @@ const getMyTransactions = async (req, res) => {
   }
 };
 
-// GET /api/transactions — Admin lihat semua transaksi
+// GET /api/transactions — Admin lihat transaksi (terfilter sesuai RW admin)
 const getAllTransactions = async (req, res) => {
   try {
-    const { page = 1, limit = 20, citizen_id, status } = req.query;
+    const { page = 1, limit = 20, citizen_id, status, rw } = req.query;
     const skip = (parseInt(page) - 1) * parseInt(limit);
+    const adminRw = await getScopedAdminRw(req);
+    const rwFilter = LOCK_ACTIVE_RW ? ACTIVE_RW : (adminRw || normalizeRw(rw));
 
     const where = {};
     if (citizen_id) where.citizen_id = citizen_id;
     if (status) where.status = status;
+    if (rwFilter) where.citizen = { rw: rwFilter };
 
     const [transactions, total] = await Promise.all([
       prisma.dropOffTransaction.findMany({
         where,
         include: {
-          citizen: { select: { id: true, name: true, email: true } },
+          citizen: { select: { id: true, name: true, email: true, rw: true } },
           waste_category: { select: { name: true, icon_url: true, point_per_kg: true } },
-          admin: { select: { name: true } },
+          admin: { select: { name: true, rw: true } },
         },
         orderBy: { created_at: 'desc' },
         skip,
@@ -193,6 +230,14 @@ const validateTransaction = async (req, res) => {
     
     if (!transaction) {
       return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan' });
+    }
+
+    const adminRw = await getScopedAdminRw(req);
+    if (adminRw && transaction.citizen?.rw && transaction.citizen.rw !== adminRw) {
+      return res.status(403).json({
+        success: false,
+        message: `Admin Pos RW ${adminRw} tidak dapat memvalidasi transaksi warga RW ${transaction.citizen.rw}.`,
+      });
     }
     
     if (transaction.status === 'VALIDATED') {

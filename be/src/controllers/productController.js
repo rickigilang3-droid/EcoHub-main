@@ -1,17 +1,37 @@
 const prisma = require('../lib/prisma');
+const jwt = require('jsonwebtoken');
+const { getEconomyHealth, getUserQuotaUsage, isFullRedemptionAllowed } = require('../lib/pointEconomy');
 
-// GET /api/products — Daftar produk aktif
+function extractOptionalUserId(req) {
+  try {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (!token) return null;
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    return decoded?.id || null;
+  } catch {
+    return null;
+  }
+}
+
+// GET /api/products — Daftar produk aktif + status ekonomi poin & kuota
 const getProducts = async (req, res) => {
   try {
-    const { page = 1, limit = 12, search = '' } = req.query;
+    const { page = 1, limit = 12, search = '', item_type } = req.query;
     const skip = (parseInt(page) - 1) * parseInt(limit);
+    const itemTypeFilter = item_type === 'REWARDS'
+      ? { in: ['GROCERY', 'VOUCHER'] }
+      : (['PRODUCT', 'GROCERY', 'VOUCHER'].includes(item_type) ? item_type : undefined);
     
     const whereClause = {
       is_active: true,
+      ...(itemTypeFilter ? { item_type: itemTypeFilter } : {}),
       ...(search ? { name: { contains: search, mode: 'insensitive' } } : {})
     };
 
-    const [products, total] = await Promise.all([
+    const optionalUserId = extractOptionalUserId(req);
+
+    const [products, total, economy, userQuota] = await Promise.all([
       prisma.product.findMany({
         where: whereClause,
         include: {
@@ -22,12 +42,27 @@ const getProducts = async (req, res) => {
         take: parseInt(limit),
       }),
       prisma.product.count({ where: whereClause }),
+      getEconomyHealth().catch((err) => {
+        console.warn('getEconomyHealth fallback:', err?.message || err);
+        return null;
+      }),
+      getUserQuotaUsage(optionalUserId).catch((err) => {
+        console.warn('getUserQuotaUsage fallback:', err?.message || err);
+        return null;
+      }),
     ]);
+
+    const enrichedProducts = products.map((p) => ({
+      ...p,
+      allow_full_redemption: isFullRedemptionAllowed(p),
+    }));
     
     res.json({
       success: true,
       data: {
-        products,
+        products: enrichedProducts,
+        economy,
+        user_quota: userQuota,
         pagination: {
           total,
           page: parseInt(page),
@@ -42,23 +77,42 @@ const getProducts = async (req, res) => {
   }
 };
 
-// GET /api/products/:id — Detail produk
+// GET /api/products/:id — Detail produk + aturan penukaran & kuota
 const getProductById = async (req, res) => {
   try {
     const { id } = req.params;
+    const optionalUserId = extractOptionalUserId(req);
     
-    const product = await prisma.product.findUnique({
-      where: { id },
-      include: {
-        seller: { select: { id: true, name: true } },
-      },
-    });
+    const [product, economy, userQuota] = await Promise.all([
+      prisma.product.findUnique({
+        where: { id },
+        include: {
+          seller: { select: { id: true, name: true } },
+        },
+      }),
+      getEconomyHealth().catch((err) => {
+        console.warn('getEconomyHealth fallback:', err?.message || err);
+        return null;
+      }),
+      getUserQuotaUsage(optionalUserId).catch((err) => {
+        console.warn('getUserQuotaUsage fallback:', err?.message || err);
+        return null;
+      }),
+    ]);
     
     if (!product) {
       return res.status(404).json({ success: false, message: 'Produk tidak ditemukan' });
     }
     
-    res.json({ success: true, data: product });
+    res.json({
+      success: true,
+      data: {
+        ...product,
+        allow_full_redemption: isFullRedemptionAllowed(product),
+        economy,
+        user_quota: userQuota,
+      },
+    });
   } catch (error) {
     console.error('Get product error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server' });
@@ -71,12 +125,15 @@ const createProduct = async (req, res) => {
     const sellerId = req.user.id;
     const {
       name, description, price_idr, max_point_discount,
-      eco_badge_desc, image_url, stock,
+      eco_badge_desc, image_url, stock, item_type,
       carbon_saved_kg, plastic_saved_kg, impact_desc,
     } = req.body;
     
     if (!name || !description || !price_idr) {
       return res.status(400).json({ success: false, message: 'Nama, deskripsi, dan harga wajib diisi' });
+    }
+    if (item_type && !['PRODUCT', 'GROCERY', 'VOUCHER'].includes(item_type)) {
+      return res.status(400).json({ success: false, message: 'Jenis produk tidak valid' });
     }
     
     const product = await prisma.product.create({
@@ -85,6 +142,7 @@ const createProduct = async (req, res) => {
         name,
         description,
         price_idr: parseInt(price_idr),
+        item_type: item_type || 'PRODUCT',
         max_point_discount: parseInt(max_point_discount) || 0,
         eco_badge_desc: eco_badge_desc || null,
         image_url: image_url || null,
@@ -124,7 +182,10 @@ const updateProduct = async (req, res) => {
     }
     
     const updateData = {};
-    const fields = ['name', 'description', 'price_idr', 'max_point_discount', 'eco_badge_desc', 'image_url', 'stock', 'is_active', 'carbon_saved_kg', 'plastic_saved_kg', 'impact_desc'];
+    const fields = ['name', 'description', 'price_idr', 'max_point_discount', 'item_type', 'eco_badge_desc', 'image_url', 'stock', 'is_active', 'carbon_saved_kg', 'plastic_saved_kg', 'impact_desc'];
+    if (req.body.item_type !== undefined && !['PRODUCT', 'GROCERY', 'VOUCHER'].includes(req.body.item_type)) {
+      return res.status(400).json({ success: false, message: 'Jenis produk tidak valid' });
+    }
     fields.forEach(field => {
       if (req.body[field] !== undefined) {
         if (['price_idr', 'max_point_discount', 'stock'].includes(field)) {

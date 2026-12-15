@@ -1,7 +1,17 @@
 import { cn } from "@/lib/utils";
 
 interface StatusBadgeProps {
-  status: "VALIDATED" | "PENDING" | "PAID" | "COMPLETED" | "CANCELLED" | "REGISTERED" | "ATTENDED";
+  status:
+    | "VALIDATED"
+    | "PENDING"
+    | "PAID"
+    | "PACKING"
+    | "PACKAGED"
+    | "SHIPPED"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "REGISTERED"
+    | "ATTENDED";
   className?: string;
 }
 
@@ -15,7 +25,19 @@ const statusConfig: Record<string, { label: string; className: string }> = {
     className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
   },
   PAID: {
-    label: "Dikemas",
+    label: "Menunggu Admin",
+    className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+  },
+  PACKING: {
+    label: "Sedang Dikemas",
+    className: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400",
+  },
+  PACKAGED: {
+    label: "Sudah Dikemas",
+    className: "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400",
+  },
+  SHIPPED: {
+    label: "Sedang Dikirim",
     className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
   },
   COMPLETED: {

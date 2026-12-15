@@ -20,6 +20,9 @@ enum Role {
 enum OrderStatus {
   PENDING
   PAID
+  PACKING
+  PACKAGED
+  SHIPPED
   COMPLETED
   CANCELLED
 }
@@ -32,6 +35,15 @@ enum TransactionStatus {
 enum EventParticipantStatus {
   REGISTERED
   ATTENDED
+}
+
+enum B2bRequestStatus {
+  PENDING
+  APPROVED
+  PICKED_UP
+  COMPLETED
+  REJECTED
+  CANCELLED
 }
 
 // ─────────────────────────────────────────────
@@ -57,6 +69,7 @@ model User {
   orders_placed            Order[]              @relation("BuyerOrders")
   event_participations     EventParticipant[]
   addresses                UserAddress[]
+  rw            String?
 }
 
 model Otp {
@@ -119,6 +132,7 @@ model Product {
   name              String
   description       String
   price_idr         Int
+  item_type         String  @default("PRODUCT")
   max_point_discount Int     @default(0) // Max points user can apply as discount
   eco_badge_desc    String?             // e.g. "Menghemat 2kg plastik"
   image_url         String?             // Cloudinary URL
@@ -144,6 +158,14 @@ model Order {
   product_id     String
   quantity       Int         @default(1)
   points_used    Int         @default(0)
+  redeem_full    Boolean     @default(false)
+  order_type     String      @default("PRODUCT")
+  voucher_code   String?
+  shipping_cost_idr Int      @default(0)
+  shipping_points_used Int   @default(0)
+  shipping_address_id String?
+  courier        String?
+  checkout_reference String?
   final_price_idr Int
   status         OrderStatus @default(PENDING)
   created_at     DateTime    @default(now())
@@ -156,6 +178,7 @@ model Order {
   @@index([buyer_id])
   @@index([product_id])
   @@index([status])
+  @@index([checkout_reference])
 }
 
 // ─────────────────────────────────────────────
@@ -219,4 +242,41 @@ model UserAddress {
   user User @relation(fields: [user_id], references: [id])
 
   @@index([user_id])
+}
+
+// ─────────────────────────────────────────────
+//  B2B SUPPLY CHAIN REQUESTS
+// ─────────────────────────────────────────────
+
+model B2bRequest {
+  id               String           @id @default(uuid())
+  invoice_number   String           @unique
+  rw               String
+  station_name     String
+  buyer_id         String?
+  buyer_name       String
+  company_name     String?
+  contact_phone    String?
+  pickup_schedule  String?
+  vehicle_type     String?
+  category_id      String
+  category_name    String
+  target_weight_kg Float
+  actual_weight_kg Float?
+  price_per_kg_idr Int
+  total_price_idr  Int
+  status           B2bRequestStatus @default(PENDING)
+  notes            String?
+  rejection_reason String?
+  created_at       DateTime         @default(now())
+  updated_at       DateTime         @updatedAt
+  approved_at      DateTime?
+  approved_by      String?
+  picked_up_at     DateTime?
+  completed_at     DateTime?
+
+  @@index([buyer_id])
+  @@index([rw])
+  @@index([status])
+  @@index([created_at])
 }

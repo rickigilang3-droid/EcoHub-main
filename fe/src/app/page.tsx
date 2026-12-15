@@ -1,33 +1,85 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import Image from "next/image";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
-import { Leaf, Recycle, MapPin, ArrowRight, TreePine, Wind, ShoppingCart, BarChart3 } from "lucide-react";
+import { Leaf, Recycle, MapPin, ArrowRight, TreePine, Wind, ShoppingCart, BarChart3, LogOut, Menu, X } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeroCarousel } from "@/components/hero-carousel";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
+import { Interactive3DIllustration } from "@/components/ui/interactive-3d-illustration";
+import { safeFetchJson } from "@/lib/api";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
+const EcoGisMap = dynamic(() => import("@/components/eco-gis-map"), { ssr: false });
+const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
 gsap.registerPlugin(ScrollTrigger);
+
+interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  eco_points?: number;
+  qr_code_id?: string;
+}
 
 export default function Home() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (e) {
-        // ignore error
-      }
+    let active = true;
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      localStorage.removeItem("user");
+      window.dispatchEvent(new Event("ecohub-auth-changed"));
+      return;
     }
+
+    const verifySession = async () => {
+      try {
+        const res = await fetch(`${API}/api/users/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await safeFetchJson<AuthUser>(res);
+
+        if (!active) return;
+        if (res.status === 401) {
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          window.dispatchEvent(new Event("ecohub-auth-changed"));
+          return;
+        }
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || "Gagal memverifikasi sesi.");
+        }
+
+        setUser(data.data);
+        localStorage.setItem("user", JSON.stringify(data.data));
+      } catch (error) {
+        console.error("Home session verification error:", error);
+      }
+    };
+
+    verifySession();
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    setUser(null);
+    window.dispatchEvent(new Event("ecohub-auth-changed"));
+  };
 
   useGSAP(() => {
     // 3D Floating Animation
@@ -68,6 +120,7 @@ export default function Home() {
       duration: 0.8,
       stagger: 0.2,
       ease: "power3.out",
+      clearProps: "all",
       scrollTrigger: {
         trigger: "#how-it-works",
         start: "top 75%",
@@ -81,6 +134,7 @@ export default function Home() {
       duration: 0.6,
       stagger: 0.1,
       ease: "back.out(1.5)",
+      clearProps: "all",
       scrollTrigger: {
         trigger: "#impact",
         start: "top 75%",
@@ -100,35 +154,80 @@ export default function Home() {
             Eco<span className="text-primary">Hub</span>
           </span>
         </div>
-        <nav className="hidden md:flex gap-8 text-base font-semibold text-foreground dark:text-foreground">
+        <nav className="hidden md:flex gap-7 text-base font-semibold text-foreground dark:text-foreground">
           <Link href="#features" className="hover:text-primary transition-colors">Fitur</Link>
           <Link href="#how-it-works" className="hover:text-primary transition-colors">Cara Kerja</Link>
+          <Link href="#eco-map" className="hover:text-primary transition-colors">Peta Pos RW</Link>
           <Link href="#impact" className="hover:text-primary transition-colors">Dampak</Link>
           <Link href="/dashboard" className="hover:text-primary transition-colors">Setor Sampah</Link>
           <Link href="/marketplace" className="hover:text-primary transition-colors">Marketplace</Link>
         </nav>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <ThemeToggle />
           {user ? (
-            <Link href={user.role === "ADMIN_RW" || user.role === "SUPER_ADMIN" ? "/admin" : user.role === "B2B_BUYER" ? "/b2b" : "/dashboard"}>
-              <Button className="bg-primary/10 hover:bg-primary/20 text-primary shadow-sm text-base font-semibold px-6 h-11 rounded-full gap-2">
-                Halo, {user.name.split(" ")[0]}
+            <>
+              <Link href={user.role === "ADMIN_RW" || user.role === "SUPER_ADMIN" ? "/admin" : user.role === "B2B_BUYER" ? "/b2b" : "/dashboard"}>
+                <Button className="bg-primary/10 hover:bg-primary/20 text-primary shadow-sm text-sm sm:text-base font-semibold px-4 sm:px-6 h-10 sm:h-11 rounded-full gap-2">
+                  Halo, {user.name.split(" ")[0]}
+                </Button>
+              </Link>
+              <Button variant="ghost" onClick={handleLogout} aria-label="Keluar" className="h-10 gap-2 px-2 sm:px-3">
+                <LogOut className="h-4 w-4" />
+                <span className="hidden sm:inline">Keluar</span>
               </Button>
-            </Link>
+            </>
           ) : (
             <>
               <Link href="/login">
                 <Button variant="ghost" className="hidden sm:flex text-base font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">Masuk</Button>
               </Link>
               <Link href="/register">
-                <Button className="bg-primary hover:bg-primary/90 text-white shadow-sm shadow-primary/20 text-base font-semibold px-6 h-11 rounded-full">
+                <Button className="hidden sm:inline-flex bg-primary hover:bg-primary/90 text-white shadow-sm shadow-primary/20 text-base font-semibold px-6 h-11 rounded-full">
                   Daftar Sekarang
                 </Button>
               </Link>
             </>
           )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="md:hidden rounded-full border border-border"
+            aria-label="Menu Navigasi"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </Button>
         </div>
       </header>
+
+      {/* Mobile Drawer Menu */}
+      {mobileMenuOpen && (
+        <div className="md:hidden sticky top-24 z-40 bg-card/95 backdrop-blur-xl border-b border-border px-6 py-5 space-y-4 shadow-xl animate-in slide-in-from-top-2 duration-200">
+          <div className="flex flex-col space-y-3 text-base font-semibold text-foreground">
+            <Link href="#features" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-primary transition-colors">Fitur Inovasi</Link>
+            <Link href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-primary transition-colors">Cara Kerja</Link>
+            <Link href="#eco-map" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-primary transition-colors">Peta GIS Pos RW</Link>
+            <Link href="#impact" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-primary transition-colors">Dampak SDGs</Link>
+            <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-primary transition-colors">Setor Sampah</Link>
+            <Link href="/marketplace" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-primary transition-colors">Eco Marketplace</Link>
+            {user?.role === "ADMIN_RW" || user?.role === "SUPER_ADMIN" ? (
+              <Link href="/admin" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-primary transition-colors">Admin Panel RW</Link>
+            ) : (
+              <Link href="/events" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-primary transition-colors">Volunteer Hub</Link>
+            )}
+          </div>
+          {!user && (
+            <div className="pt-3 border-t border-border grid grid-cols-2 gap-3">
+              <Link href="/login" onClick={() => setMobileMenuOpen(false)}>
+                <Button variant="outline" className="w-full rounded-full font-bold">Masuk</Button>
+              </Link>
+              <Link href="/register" onClick={() => setMobileMenuOpen(false)}>
+                <Button className="w-full rounded-full font-bold">Daftar</Button>
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
 
       <main className="flex-1">
         {/* Hero Section */}
@@ -149,22 +248,15 @@ export default function Home() {
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto">
-              <Link href="/features/drop-off-pintar" className="feature-card md:col-span-2 group flex flex-col justify-end p-8 bg-white dark:bg-slate-900/60 backdrop-blur-xl rounded-[32px] shadow-sm border border-slate-100 dark:border-white/5 transition-all duration-300 hover:shadow-xl hover:-translate-y-2 min-h-[320px] relative overflow-hidden cursor-pointer block">
-                {/* Decorative element for bento grid */}
-                <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/5 rounded-full blur-[80px] -translate-y-1/2 translate-x-1/3"></div>
+              <Link href="/features/drop-off-pintar" className="feature-card md:col-span-2 group flex flex-col justify-end p-8 bg-card backdrop-blur-xl rounded-[32px] shadow-sm border border-border transition-all duration-300 hover:shadow-xl hover:-translate-y-2 min-h-[320px] relative overflow-hidden cursor-pointer block">
+                <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-[80px] -translate-y-1/2 translate-x-1/3"></div>
                 
-                {/* 3D Floating Trash Image */}
-                <div className="absolute -right-12 -top-12 md:-right-8 md:-top-16 w-[300px] md:w-[400px] h-[300px] md:h-[400px] pointer-events-none z-10 [mask-image:radial-gradient(circle_at_center,black_40%,transparent_70%)] opacity-90 group-hover:opacity-100 transition-opacity duration-500">
-                  <Image 
-                    src="/images/3d-trash.jpg" 
-                    alt="3D Eco Recycled Items" 
-                    fill
-                    className="float-3d-item object-contain mix-blend-multiply dark:opacity-80 dark:mix-blend-screen"
-                    priority
-                  />
+                {/* Interactive 3D Graphic (Transparent in Light & Dark Mode) */}
+                <div className="absolute -right-6 -top-6 md:right-6 md:top-4 z-10 opacity-95 group-hover:scale-105 transition-transform duration-500">
+                  <Interactive3DIllustration variant="drop-off-pintar" />
                 </div>
 
-                <div className="relative z-20 md:w-1/2">
+                <div className="relative z-20 md:w-1/2 pt-36 md:pt-0">
                   <div className="p-4 bg-emerald-500/10 rounded-2xl mb-6 w-fit group-hover:scale-110 group-hover:bg-emerald-500 transition-all duration-300">
                     <Recycle className="h-8 w-8 text-emerald-500 group-hover:text-white transition-colors duration-300" />
                   </div>
@@ -175,24 +267,19 @@ export default function Home() {
                 </div>
               </Link>
 
-              <Link href="/features/sistem-gamifikasi" className="feature-card md:col-span-1 group flex flex-col justify-between p-8 bg-white dark:bg-slate-900/60 backdrop-blur-xl rounded-[32px] shadow-sm border border-slate-100 dark:border-white/5 transition-all duration-300 hover:shadow-xl hover:-translate-y-2 min-h-[320px] relative overflow-hidden cursor-pointer block">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full blur-[40px]"></div>
+              <Link href="/features/sistem-gamifikasi" className="feature-card md:col-span-1 group flex flex-col justify-between p-8 bg-card backdrop-blur-xl rounded-[32px] shadow-sm border border-border transition-all duration-300 hover:shadow-xl hover:-translate-y-2 min-h-[320px] relative overflow-hidden cursor-pointer block">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-[40px]"></div>
                 
-                {/* 3D Floating Image */}
-                <div className="absolute -right-8 -top-8 w-[220px] h-[220px] pointer-events-none z-10 [mask-image:radial-gradient(circle_at_center,black_45%,transparent_70%)] opacity-90 group-hover:opacity-100 transition-opacity duration-500">
-                  <Image 
-                    src="/images/3d-gamification.jpg" 
-                    alt="3D Gamification" 
-                    fill
-                    className="float-3d-item object-contain mix-blend-multiply dark:opacity-80 dark:mix-blend-screen"
-                  />
+                {/* Interactive 3D Graphic */}
+                <div className="absolute -right-12 -top-10 z-10 scale-75 opacity-95 group-hover:scale-80 transition-transform duration-500">
+                  <Interactive3DIllustration variant="sistem-gamifikasi" />
                 </div>
                 
                 <div className="p-4 bg-blue-500/10 rounded-2xl w-fit group-hover:scale-110 group-hover:bg-blue-500 transition-all duration-300 relative z-20">
                   <BarChart3 className="h-8 w-8 text-blue-500 group-hover:text-white transition-colors duration-300" />
                 </div>
                 
-                <div className="relative z-10 mt-8">
+                <div className="relative z-20 mt-24">
                   <h3 className="text-xl font-bold mb-3 text-foreground group-hover:text-blue-500 transition-colors duration-300">Sistem Gamifikasi</h3>
                   <p className="text-muted-foreground font-medium leading-relaxed">
                     Dapatkan Eco-Points dari setiap kontribusi dan raih peringkat teratas.
@@ -200,45 +287,35 @@ export default function Home() {
                 </div>
               </Link>
 
-              <Link href="/features/eco-commerce" className="feature-card md:col-span-1 group flex flex-col justify-between p-8 bg-white dark:bg-slate-900/60 backdrop-blur-xl rounded-[32px] shadow-sm border border-slate-100 dark:border-white/5 transition-all duration-300 hover:shadow-xl hover:-translate-y-2 min-h-[320px] relative overflow-hidden cursor-pointer block">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/5 rounded-full blur-[40px]"></div>
+              <Link href="/features/eco-commerce" className="feature-card md:col-span-1 group flex flex-col justify-between p-8 bg-card backdrop-blur-xl rounded-[32px] shadow-sm border border-border transition-all duration-300 hover:shadow-xl hover:-translate-y-2 min-h-[320px] relative overflow-hidden cursor-pointer block">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-[40px]"></div>
                 
-                {/* 3D Floating Image */}
-                <div className="absolute -right-8 -top-8 w-[220px] h-[220px] pointer-events-none z-10 [mask-image:radial-gradient(circle_at_center,black_45%,transparent_70%)] opacity-90 group-hover:opacity-100 transition-opacity duration-500">
-                  <Image 
-                    src="/images/3d-commerce.jpg" 
-                    alt="3D Eco Commerce" 
-                    fill
-                    className="float-3d-item object-contain mix-blend-multiply dark:opacity-80 dark:mix-blend-screen"
-                  />
+                {/* Interactive 3D Graphic */}
+                <div className="absolute -right-12 -top-10 z-10 scale-75 opacity-95 group-hover:scale-80 transition-transform duration-500">
+                  <Interactive3DIllustration variant="eco-commerce" />
                 </div>
                 
                 <div className="p-4 bg-amber-500/10 rounded-2xl w-fit group-hover:scale-110 group-hover:bg-amber-500 transition-all duration-300 relative z-20">
                   <Leaf className="h-8 w-8 text-amber-500 group-hover:text-white transition-colors duration-300" />
                 </div>
                 
-                <div className="relative z-10 mt-8">
+                <div className="relative z-20 mt-24">
                   <h3 className="text-xl font-bold mb-3 text-foreground group-hover:text-amber-500 transition-colors duration-300">Eco-Commerce</h3>
                   <p className="text-muted-foreground font-medium leading-relaxed">
-                    Tukarkan poin dengan diskon eksklusif produk ramah lingkungan.
+                    1 Eco-Point bernilai Rp100 untuk menukar produk, sembako, & voucher lewat Tunai/QRIS maupun split poin.
                   </p>
                 </div>
               </Link>
 
-              <Link href="/features/volunteer-hub" className="feature-card md:col-span-2 group flex flex-col justify-end p-8 bg-white dark:bg-slate-900/60 backdrop-blur-xl rounded-[32px] shadow-sm border border-slate-100 dark:border-white/5 transition-all duration-300 hover:shadow-xl hover:-translate-y-2 min-h-[320px] relative overflow-hidden cursor-pointer block">
-                <div className="absolute top-0 left-0 w-64 h-64 bg-purple-500/5 rounded-full blur-[80px] -translate-y-1/2 -translate-x-1/3"></div>
+              <Link href="/features/volunteer-hub" className="feature-card md:col-span-2 group flex flex-col justify-end p-8 bg-card backdrop-blur-xl rounded-[32px] shadow-sm border border-border transition-all duration-300 hover:shadow-xl hover:-translate-y-2 min-h-[320px] relative overflow-hidden cursor-pointer block">
+                <div className="absolute top-0 left-0 w-64 h-64 bg-purple-500/10 rounded-full blur-[80px] -translate-y-1/2 -translate-x-1/3"></div>
                 
-                {/* 3D Floating Image */}
-                <div className="absolute -right-12 -top-12 md:-right-8 md:-top-16 w-[300px] md:w-[400px] h-[300px] md:h-[400px] pointer-events-none z-10 [mask-image:radial-gradient(circle_at_center,black_40%,transparent_70%)] opacity-90 group-hover:opacity-100 transition-opacity duration-500">
-                  <Image 
-                    src="/images/3d-volunteer.jpg" 
-                    alt="3D Volunteer Hub" 
-                    fill
-                    className="float-3d-item object-contain mix-blend-multiply dark:opacity-80 dark:mix-blend-screen"
-                  />
+                {/* Interactive 3D Graphic */}
+                <div className="absolute -right-6 -top-6 md:right-6 md:top-4 z-10 opacity-95 group-hover:scale-105 transition-transform duration-500">
+                  <Interactive3DIllustration variant="volunteer-hub" />
                 </div>
                 
-                <div className="relative z-20 md:w-2/3">
+                <div className="relative z-20 md:w-1/2 pt-36 md:pt-0">
                   <div className="p-4 bg-purple-500/10 rounded-2xl mb-6 w-fit group-hover:scale-110 group-hover:bg-purple-500 transition-all duration-300">
                     <MapPin className="h-8 w-8 text-purple-500 group-hover:text-white transition-colors duration-300" />
                   </div>
@@ -286,9 +363,28 @@ export default function Home() {
               <div className="step-card relative z-10 flex flex-col items-center text-center space-y-6">
                 <div className="w-24 h-24 rounded-full bg-slate-900 dark:bg-slate-800 text-white flex items-center justify-center text-4xl font-black shadow-sm shadow-slate-900/20 border-8 border-white dark:border-slate-900 transition-transform hover:scale-110">3</div>
                 <h3 className="text-2xl font-heading font-extrabold text-foreground ">Raih Keuntungan</h3>
-                <p className="text-foreground dark:text-foreground font-medium text-lg leading-relaxed">Dapatkan Eco-Points seketika dan tukarkan dengan berbagai diskon produk upcycled di Eco-Commerce.</p>
+                <p className="text-foreground dark:text-foreground font-medium text-lg leading-relaxed">Dapatkan Eco-Points seketika, lalu tukarkan dengan produk ramah lingkungan dan kebutuhan harian di Eco-Commerce.</p>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* Interactive GIS Eco-Map Section */}
+        <section id="eco-map" className="w-full py-24 bg-slate-50 dark:bg-slate-950 relative border-t border-slate-200 dark:border-slate-800">
+          <div className="container px-4 md:px-6 mx-auto max-w-6xl">
+            <div className="flex flex-col items-center justify-center space-y-4 text-center mb-12">
+              <span className="px-4 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-extrabold uppercase tracking-wider">
+                Live Smart GIS Telemetry
+              </span>
+              <h2 className="text-4xl md:text-5xl font-heading font-black tracking-tight text-foreground">
+                Peta Interaktif <span className="text-primary">Pos Bank Sampah RW</span>
+              </h2>
+              <p className="max-w-[760px] text-muted-foreground text-lg font-medium">
+                Temukan titik drop-off RW terdekat yang sedang buka atau pantau akumulasi stok tonase sampah siap angkut untuk mitra industri daur ulang B2B.
+              </p>
+            </div>
+
+            <EcoGisMap />
           </div>
         </section>
 
@@ -423,7 +519,7 @@ export default function Home() {
             </span>
           </div>
           <p className="text-base font-medium text-foreground dark:text-foreground">
-            © 2026 Eco Hub - ITechno Cup 2026. All rights reserved.
+            © 2026 Eco Hub - TECHOMFEST 2027. All rights reserved.
           </p>
         </div>
       </footer>

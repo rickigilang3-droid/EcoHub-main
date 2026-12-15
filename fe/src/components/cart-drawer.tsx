@@ -20,6 +20,7 @@ export function CartDrawer() {
     totalItems, 
     totalPrice, 
     totalPointsUsed, 
+    totalPointsDiscountIdr,
     totalFinalPrice,
     clearCart
   } = useCart();
@@ -67,7 +68,7 @@ export function CartDrawer() {
           ) : (
             <div className="space-y-4">
               {items.map((item) => (
-                <div key={item.id} className="flex gap-4 p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 ">
+                <div key={item.id} className="flex gap-4 p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
                   <div className="relative w-20 h-20 rounded-lg overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-800">
                     {item.image_url ? (
                       <Image src={item.image_url} alt={item.name} fill className="object-cover" />
@@ -93,6 +94,7 @@ export function CartDrawer() {
                         <button 
                           onClick={() => updateQuantity(item.id, item.quantity - 1)}
                           className="px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        disabled={item.item_type === "VOUCHER" || item.quantity <= 1}
                         >
                           <Minus className="w-3 h-3" />
                         </button>
@@ -102,6 +104,7 @@ export function CartDrawer() {
                         <button 
                           onClick={() => updateQuantity(item.id, item.quantity + 1)}
                           className="px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                          disabled={item.item_type === "VOUCHER"}
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -109,8 +112,11 @@ export function CartDrawer() {
                       
                       {item.points_used > 0 && (
                         <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 rounded-md border border-emerald-100 dark:border-emerald-900/50">
-                          -{item.points_used} Poin
+                          {item.redeem_full ? "Tebus penuh" : `-${item.points_used} Poin`}
                         </div>
+                      )}
+                      {item.item_type === "VOUCHER" && (
+                        <div className="text-[10px] font-semibold text-slate-500">Voucher simulasi</div>
                       )}
                     </div>
                   </div>
@@ -121,7 +127,7 @@ export function CartDrawer() {
         </div>
 
         {items.length > 0 && (
-          <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 ">
+          <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
             <div className="space-y-3 mb-6">
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Subtotal</span>
@@ -130,7 +136,7 @@ export function CartDrawer() {
               {totalPointsUsed > 0 && (
                 <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
                   <span>Diskon Poin</span>
-                  <span className="font-medium">-{formatRupiah(totalPointsUsed)}</span>
+                  <span className="font-medium">-{formatRupiah(totalPointsDiscountIdr)} ({totalPointsUsed} pts)</span>
                 </div>
               )}
               <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex justify-between">

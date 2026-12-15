@@ -1,0 +1,6 @@
+.env*
+*.env
+.vercel
+.agents
+.claude
+.windsurf

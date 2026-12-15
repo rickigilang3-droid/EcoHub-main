@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="ecoBg" cx="35%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#0B5647" />
+      <stop offset="100%" stop-color="#052E27" />
+    </radialGradient>
+    <g id="cycleArrow">
+      <path
+        d="M 298.4 97.6 A 164 164 0 0 1 420.0 253.1"
+        fill="none"
+        stroke="#C8F169"
+        stroke-width="22"
+        stroke-linecap="round"
+      />
+      <path
+        d="M 445.5 242.7 L 415.8 292.9 L 393.7 265.6 Z"
+        fill="#C8F169"
+        stroke="#C8F169"
+        stroke-width="4"
+        stroke-linejoin="round"
+      />
+    </g>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#ecoBg)" />
+
+  <g id="artwork">
+    <use href="#cycleArrow" transform="rotate(-15 256 256)" />
+    <use href="#cycleArrow" transform="rotate(105 256 256)" />
+    <use href="#cycleArrow" transform="rotate(225 256 256)" />
+
+    <path
+      d="M 176 336 C 154 252, 206 164, 342 170 C 348 306, 260 358, 176 336 Z"
+      fill="#F3F9E8"
+    />
+    <path
+      d="M 178 334 Q 248 260 314 198"
+      fill="none"
+      stroke="#0B4F40"
+      stroke-width="13"
+      stroke-linecap="round"
+    />
+    <path
+      d="M 226.5 283.7 L 207 242 M 240.2 269.8 L 284 267 M 267.3 242.9 L 254 209 M 276.8 233.6 L 306 232"
+      fill="none"
+      stroke="#0B4F40"
+      stroke-width="9"
+      stroke-linecap="round"
+    />
+  </g>
+</svg>

@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, use } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Interactive3DIllustration, IllustrationVariant } from "@/components/ui/interactive-3d-illustration";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 
@@ -128,11 +129,14 @@ export default function FeatureDetail({ params }: { params: Promise<{ slug: stri
       <div className="absolute inset-0 z-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none"></div>
 
       <div className="container relative z-10 px-4 md:px-6 mx-auto">
-        <Link href="/#features">
-          <Button variant="ghost" className="mb-12 pl-0 hover:bg-transparent hover:opacity-70 transition-opacity flex items-center gap-2 text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
-          </Button>
-        </Link>
+        <div className="flex items-center justify-between mb-12">
+          <Link href="/#features">
+            <Button variant="ghost" className="pl-0 hover:bg-transparent hover:opacity-70 transition-opacity flex items-center gap-2 text-muted-foreground hover:text-foreground">
+              <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
+            </Button>
+          </Link>
+          <ThemeToggle />
+        </div>
 
         <div className="flex flex-col md:flex-row gap-12 lg:gap-24 items-center">
           {/* Left Content */}
@@ -174,16 +178,13 @@ export default function FeatureDetail({ params }: { params: Promise<{ slug: stri
             </div>
           </div>
 
-          {/* Right Image */}
-          <div className="w-full md:w-1/2 relative flex justify-center items-center min-h-[400px] md:min-h-[600px] mt-12 md:mt-0">
+          {/* Right Interactive 3D Illustration */}
+          <div className="w-full md:w-1/2 relative flex justify-center items-center min-h-[380px] md:min-h-[520px] mt-12 md:mt-0">
             <div className={`absolute inset-0 rounded-full ${bgColors[data.color as keyof typeof bgColors]} blur-3xl transform rotate-3 scale-90 opacity-60`}></div>
-            <div className="relative w-full h-[400px] md:h-[600px] z-10">
-              <Image 
-                src={data.image}
-                alt={data.title}
-                fill
-                className="feature-3d-image object-contain drop-shadow-2xl mix-blend-multiply dark:opacity-90 dark:mix-blend-screen"
-                priority
+            <div className="relative z-10 flex items-center justify-center">
+              <Interactive3DIllustration
+                variant={unwrappedParams.slug as IllustrationVariant}
+                size="hero"
               />
             </div>
           </div>

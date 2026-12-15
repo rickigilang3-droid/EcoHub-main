@@ -20,7 +20,7 @@ export function ThemeToggle() {
       variant="ghost"
       size="icon"
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="relative rounded-full w-10 h-10 border border-border bg-card hover:bg-accent text-foreground transition-all duration-200 shadow-sm"
+      className="relative rounded-full w-10 h-10 border border-border bg-card hover:bg-muted text-foreground transition-all duration-200 shadow-sm"
       title={mounted ? (isDark ? "Beralih ke Tema Terang" : "Beralih ke Tema Gelap") : "Ganti Tema"}
       aria-label="Toggle theme"
     >

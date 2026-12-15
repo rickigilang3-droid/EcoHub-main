@@ -1,7 +1,7 @@
-# Project Context: Eco Hub (ITechno Cup 2026)
+# Project Context: Eco Hub (TECHOMFEST 2027)
 
 ## 1. Project Overview
-**Eco Hub** is a Smart Sustainable Circular Economy Platform built for the ITechno Cup 2026 Web Development competition. It addresses SDGs 7, 8, 9, and 11 by providing an end-to-end digital ecosystem connecting households, local drop-off points (RT/RW), and B2B recycling industries.
+**Eco Hub** is a Smart Sustainable Circular Economy Platform built for the TECHOMFEST 2027 Web Development competition. It addresses SDGs 7, 8, 9, and 11 by providing an end-to-end digital ecosystem connecting households, local drop-off points (RT/RW), and B2B recycling industries.
 
 **Target Deadline:** September 6, 2026. 
 **Architecture Standard:** Enterprise-grade, clean architecture, highly optimized, production-ready, and deployable on zero-cost infrastructure for live demos.
@@ -51,7 +51,8 @@
 *   `name` (String)
 *   `description` (Text)
 *   `price_idr` (Integer)
-*   `max_point_discount` (Integer) - Max points a user can use for this item
+*   `item_type` (String) - `PRODUCT`, `GROCERY`, or `VOUCHER`
+*   `max_point_discount` (Integer) - Maksimal poin untuk diskon parsial
 *   `eco_badge_desc` (String) - e.g., "Saves 2kg of plastic"
 *   `image_url` (String) - Cloudinary URL
 *   `stock` (Integer)
@@ -61,9 +62,15 @@
 *   `buyer_id` (UUID, FK -> users.id)
 *   `product_id` (UUID, FK -> products.id)
 *   `points_used` (Integer)
+*   `redeem_full` (Boolean)
+*   `order_type` (String)
+*   `voucher_code` (String, nullable; demo-only voucher)
+*   `shipping_cost_idr` and `shipping_points_used` (Integer)
 *   `final_price_idr` (Integer)
 *   `status` (Enum: `PENDING`, `COMPLETED`)
 *   `created_at` (Timestamp)
+
+**Marketplace:** 1 Eco-Point = Rp100. Voucher e-wallet/pulsa/token listrik dan kode pembayarannya merupakan simulasi, bukan integrasi provider nyata. Setelah menerapkan perubahan schema, jalankan `npx prisma db push` dengan koneksi database yang benar, lalu jalankan `node prisma/seed-reward-products.js` dari folder backend untuk mengisi katalog reward tanpa menjalankan seed data transaksi penuh.
 
 ### `events` (Volunteer Hub)
 *   `id` (UUID, PK)
@@ -112,7 +119,7 @@
 
 1.  **Dashboard Warga (Citizen):** Shows Current Points, QR Code Modal (for easy scanning), Recent Transactions, and Leaderboard.
 2.  **Dashboard Admin RW:** Contains a "Scan Scanner" interface (integrating a web-based QR reader package), form to input waste weight, and transaction history.
-3.  **Eco-Commerce Page:** Standard marketplace grid. Product details show the "Eco-Badge". Checkout modal includes a slider to apply Eco-Points for discounts.
+3.  **Eco-Commerce Page:** Marketplace tabs for eco-friendly products and daily essentials/simulated vouchers. 1 Eco-Point is worth Rp100; physical products and groceries support full point redemption, and points can subsidize shipping. E-wallet, mobile credit/data, and electricity-token voucher codes are simulations only and cannot be redeemed with real providers.
 4.  **Volunteer Page:** List of events with "RSVP" buttons.
 
 ---

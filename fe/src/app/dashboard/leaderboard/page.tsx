@@ -6,7 +6,9 @@ import Link from "next/link";
 import { Leaf, ArrowLeft, Crown, Trophy, Medal, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BadgeCard } from "@/components/ui/badge-card";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { safeFetchJson } from "@/lib/api";
+import { ACTIVE_RW, INITIAL_STATIONS, LOCK_ACTIVE_RW } from "@/lib/rw-stations";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
@@ -37,13 +39,18 @@ export default function LeaderboardPage() {
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedRw, setSelectedRw] = useState<string>(LOCK_ACTIVE_RW ? ACTIVE_RW : "");
 
   useEffect(() => {
     const token = localStorage.getItem("token");
     if (!token) { router.push("/login"); return; }
     const userStr = localStorage.getItem("user");
     if (userStr) {
-      try { setCurrentUserId(JSON.parse(userStr).id); } catch {}
+      try {
+        const parsed = JSON.parse(userStr);
+        setCurrentUserId(parsed.id);
+        if (!LOCK_ACTIVE_RW && parsed.rw) setSelectedRw(parsed.rw);
+      } catch {}
     }
   }, [router]);
 
@@ -52,10 +59,11 @@ export default function LeaderboardPage() {
       setLoading(true);
       const token = localStorage.getItem("token");
       const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+      const rwParam = selectedRw ? `&rw=${encodeURIComponent(selectedRw)}` : "";
 
       try {
         const [lbRes, badgesRes] = await Promise.all([
-          fetch(`${API}/api/leaderboard?month=${selectedMonth}&year=${selectedYear}`),
+          fetch(`${API}/api/leaderboard?month=${selectedMonth}&year=${selectedYear}${rwParam}`),
           token ? fetch(`${API}/api/leaderboard/badges`, { headers }).catch(() => null) : null,
         ]);
 
@@ -77,7 +85,7 @@ export default function LeaderboardPage() {
     };
 
     fetchData();
-  }, [selectedMonth, selectedYear]);
+  }, [selectedMonth, selectedYear, selectedRw]);
 
   const months = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -91,21 +99,24 @@ export default function LeaderboardPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <header className="sticky top-0 z-50 px-6 h-16 flex items-center gap-4 border-b border-slate-200 dark:border-slate-800  bg-card ">
+      <header className="sticky top-0 z-50 px-6 h-16 flex items-center gap-4 border-b border-slate-200 dark:border-slate-800 bg-card">
         <Link href="/dashboard">
           <Button variant="ghost" size="icon" className="rounded-full">
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
         <div className="flex items-center gap-2">
-          <Trophy className="h-5 w-5 text-accent" />
+          <Trophy className="h-5 w-5 text-amber-500" />
           <span className="font-heading font-bold text-lg">Leaderboard</span>
+        </div>
+        <div className="ml-auto">
+          <ThemeToggle />
         </div>
       </header>
 
       <main className="container mx-auto px-4 py-8 max-w-3xl">
         {/* Month Selector */}
-        <div className="flex items-center gap-3 mb-8 flex-wrap">
+        <div className="flex items-center gap-3 mb-4 flex-wrap">
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
@@ -124,12 +135,34 @@ export default function LeaderboardPage() {
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
+          {LOCK_ACTIVE_RW ? (
+            <span className="inline-flex h-10 items-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              Wilayah: RW {ACTIVE_RW}
+            </span>
+          ) : (
+            <select
+              value={selectedRw}
+              onChange={(e) => setSelectedRw(e.target.value)}
+              className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option value="">Semua RW</option>
+              {INITIAL_STATIONS.map((st) => (
+                <option key={st.rwCode} value={st.rwCode}>
+                  {st.rw} ({st.areaLabel})
+                </option>
+              ))}
+            </select>
+          )}
           {period && (
             <span className="text-sm text-muted-foreground font-medium ml-auto">
               {period.label}
             </span>
           )}
         </div>
+
+        <p className="text-xs text-muted-foreground mb-6 rounded-xl border border-border bg-card px-4 py-2.5">
+          Catatan: Peringkat dihitung dari <strong>total poin setoran terkumpul</strong> pada bulan terpilih (berbeda dari saldo poin aktif yang tersisa setelah penukaran di Marketplace).
+        </p>
 
         {loading ? (
           <div className="flex justify-center py-16">

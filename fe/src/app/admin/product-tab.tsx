@@ -3,12 +3,14 @@ import { Plus, Package, Edit, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast-provider";
 import { safeFetchJson } from "@/lib/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 interface Product {
   id: string;
+  item_type: "PRODUCT" | "GROCERY" | "VOUCHER";
   name: string;
   description: string;
   price_idr: number;
@@ -18,6 +20,7 @@ interface Product {
 }
 
 export default function ProductTab({ token }: { token: string }) {
+  const { toast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -30,6 +33,7 @@ export default function ProductTab({ token }: { token: string }) {
     max_point_discount: "",
     stock: "",
     image_url: "",
+    item_type: "PRODUCT" as "PRODUCT" | "GROCERY" | "VOUCHER",
   });
   const [submitting, setSubmitting] = useState(false);
 
@@ -69,18 +73,20 @@ export default function ProductTab({ token }: { token: string }) {
           max_point_discount: parseInt(form.max_point_discount) || 0,
           stock: parseInt(form.stock) || 0,
           image_url: form.image_url || undefined,
+          item_type: form.item_type,
         })
       });
       const data = await safeFetchJson(res);
       if (data.success) {
         setShowForm(false);
-        setForm({ name: "", description: "", price_idr: "", max_point_discount: "", stock: "", image_url: "" });
+        setForm({ name: "", description: "", price_idr: "", max_point_discount: "", stock: "", image_url: "", item_type: "PRODUCT" });
+        toast.success("Produk Ditambahkan!", "Produk baru berhasil disimpan ke katalog Eco-Commerce.");
         fetchProducts();
       } else {
-        alert(data.message || "Gagal menambahkan produk");
+        toast.error("Gagal Menambahkan Produk", data.message || "Periksa kembali input produk.");
       }
     } catch (err) {
-      alert("Terjadi kesalahan.");
+      toast.error("Terjadi Kesalahan", "Gagal menghubungi server.");
     } finally {
       setSubmitting(false);
     }
@@ -97,6 +103,10 @@ export default function ProductTab({ token }: { token: string }) {
         body: JSON.stringify({ is_active: !currentStatus })
       });
       if (res.ok) {
+        toast.info(
+          !currentStatus ? "Produk Diaktifkan" : "Produk Dinonaktifkan",
+          "Status visibilitas produk di katalog telah diperbarui."
+        );
         fetchProducts();
       }
     } catch (err) {
@@ -141,12 +151,24 @@ export default function ProductTab({ token }: { token: string }) {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
+                <Label>Jenis Item</Label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={form.item_type}
+                  onChange={e => setForm({ ...form, item_type: e.target.value as typeof form.item_type })}
+                >
+                  <option value="PRODUCT">Produk Eco-Friendly</option>
+                  <option value="GROCERY">Kebutuhan Harian</option>
+                  <option value="VOUCHER">Voucher Simulasi</option>
+                </select>
+              </div>
+              <div className="space-y-2">
                 <Label>Harga (Rp)</Label>
                 <Input required type="number" value={form.price_idr} onChange={e => setForm({...form, price_idr: e.target.value})} placeholder="15000" />
               </div>
               <div className="space-y-2">
                 <Label>Max Diskon Poin</Label>
-                <Input required type="number" value={form.max_point_discount} onChange={e => setForm({...form, max_point_discount: e.target.value})} placeholder="5000" />
+                <Input required type="number" value={form.max_point_discount} onChange={e => setForm({...form, max_point_discount: e.target.value})} placeholder="50" />
               </div>
             </div>
 
@@ -187,6 +209,9 @@ export default function ProductTab({ token }: { token: string }) {
                     <tr key={p.id} className="hover:bg-muted/50 transition-colors">
                       <td className="px-6 py-4">
                         <p className="font-bold text-foreground">{p.name}</p>
+                        <p className="text-xs font-semibold text-primary">
+                          {p.item_type === "VOUCHER" ? "Voucher simulasi" : p.item_type === "GROCERY" ? "Kebutuhan harian" : "Produk Eco-Friendly"}
+                        </p>
                         <p className="text-xs text-muted-foreground truncate max-w-[200px]">{p.description}</p>
                       </td>
                       <td className="px-6 py-4">

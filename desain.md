@@ -43,8 +43,10 @@ Menggunakan *font* modern dari Google Fonts yang bersih dan memiliki keterbacaan
 
 ### C. Halaman Eco-Commerce (Marketplace)
 *   **Product Grid**: Tata letak *grid* responsif (2 kolom di *mobile*, 4 kolom di *desktop*).
-*   **Product Card**: Gambar produk besar (menggunakan Cloudinary dengan radius sudut membulat), nama produk, harga (Rp), maksimal poin yang bisa dipakai. *Eco-Badge* ("Menghemat 2kg plastik") diletakkan menumpuk (*overlay*) di atas sudut gambar.
-*   **Checkout Modal**: Menampilkan rincian pesanan. Terdapat **Slider interaktif** untuk menentukan berapa banyak Eco-Points yang ingin digunakan sebagai diskon, dengan total harga yang diperbarui secara langsung (*real-time*).
+*   **Katalog**: Tab produk ramah lingkungan dan tab kebutuhan harian/voucher. Kartu menampilkan harga, poin untuk tebus penuh, dan badge "Bisa 100% Poin".
+*   **Penukaran**: 1 Eco-Point bernilai Rp100. Produk fisik dan sembako mendukung tebus penuh maupun diskon parsial; poin juga bisa mensubsidi ongkir.
+*   **Voucher Digital**: E-wallet, pulsa/data, dan token listrik diterbitkan sebagai kode simulasi saja, tanpa integrasi atau nilai tukar di layanan sebenarnya.
+*   **Checkout**: Menampilkan alamat dan pengiriman untuk produk fisik, serta ringkasan penukaran/pembayaran simulasi secara real-time.
 
 ### D. Volunteer Hub (Events)
 *   **Event List**: Desain *feed* atau *list* kartu lebar. Menampilkan gambar *banner* (*event*), judul, tanggal, lokasi, dan *Reward Points* (Aksen emas).

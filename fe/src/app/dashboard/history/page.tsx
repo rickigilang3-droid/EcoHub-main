@@ -3,17 +3,22 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Leaf, ArrowLeft, Recycle, ChevronLeft, ChevronRight, Filter, Calendar, Scale, Award, User, Camera, X, Image as ImageIcon, MapPin, Package, QrCode, Building, Copy } from "lucide-react";
+import { Leaf, ArrowLeft, Recycle, ChevronLeft, ChevronRight, Filter, Calendar, Scale, Award, User, Camera, X, Image as ImageIcon, MapPin, Package, QrCode, Building, Copy, Store, Navigation } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useToast } from "@/components/ui/toast-provider";
 import { safeFetchJson } from "@/lib/api";
+import { pointsToIdr } from "@/lib/eco-points";
+import { ACTIVE_RW, getRwStation } from "@/lib/rw-stations";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 interface Transaction {
   id: string;
-  weight: number;
+  weight?: number;
+  weight_kg?: number;
   points_awarded: number;
   status: string;
   notes: string;
@@ -36,6 +41,7 @@ interface MonthlyStats {
 
 export default function HistoryPage() {
   const router = useRouter();
+  const { toast, confirmDialog } = useToast();
   const [loading, setLoading] = useState(true);
   
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -51,9 +57,11 @@ export default function HistoryPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
+  const [orderCategoryFilter, setOrderCategoryFilter] = useState<"ALL" | "PURCHASE" | "REDEMPTION">("ALL");
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   
   const [activeTab, setActiveTab] = useState("WASTE"); // "WASTE" | "ORDERS"
+  const [isAdmin, setIsAdmin] = useState(false);
 
   // Modal State
   const [showQRModal, setShowQRModal] = useState(false);
@@ -62,12 +70,28 @@ export default function HistoryPage() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
+      let adminAccount = false;
+      try {
+        const storedUser = localStorage.getItem("user");
+        if (storedUser) {
+          const parsed = JSON.parse(storedUser);
+          adminAccount = parsed?.role === "ADMIN_RW" || parsed?.role === "SUPER_ADMIN";
+        }
+      } catch {
+        adminAccount = false;
+      }
+      setIsAdmin(adminAccount);
+
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get("tab") === "orders") {
+        if (adminAccount) {
+          router.replace("/admin?tab=orders");
+          return;
+        }
         setActiveTab("ORDERS");
       }
     }
-  }, []);
+  }, [router]);
 
   const handlePayOrderClick = (order: any) => {
     setSelectedOrderToPay(order);
@@ -84,20 +108,32 @@ export default function HistoryPage() {
       });
       const data = await safeFetchJson(res);
       if (data.success) {
-        alert("Pembayaran berhasil disimulasikan!");
-        setOrders(orders.map(o => o.id === orderId ? { ...o, status: "PAID" } : o));
+        toast.success("Pembayaran Berhasil!", "Status pesanan Anda telah diperbarui.");
+        const checkoutReference = selectedOrderToPay?.checkout_reference;
+        setOrders(orders.map(o => (
+          o.id === orderId || (checkoutReference && o.checkout_reference === checkoutReference)
+            ? { ...o, status: o.order_type === "VOUCHER" ? "COMPLETED" : "PAID" }
+            : o
+        )));
         setShowQRModal(false);
         setSelectedOrderToPay(null);
       } else {
-        alert(data.message || "Gagal melakukan pembayaran");
+        toast.error("Pembayaran Gagal", data.message || "Gagal melakukan pembayaran");
       }
     } catch (err) {
-      alert("Terjadi kesalahan jaringan");
+      toast.error("Gangguan Jaringan", "Terjadi kesalahan koneksi ke server.");
     }
   };
 
   const handleCancelOrder = async (orderId: string) => {
-    if (!confirm("Apakah Anda yakin ingin membatalkan pesanan ini?")) return;
+    const confirmed = await confirmDialog({
+      title: "Batalkan Pesanan?",
+      description: "Pesanan dalam checkout ini akan dibatalkan. Eco-Points yang digunakan akan dikembalikan otomatis ke saldo Anda.",
+      confirmText: "Ya, Batalkan",
+      cancelText: "Kembali",
+      variant: "destructive",
+    });
+    if (!confirmed) return;
     try {
       const token = localStorage.getItem("token");
       if (!token) return;
@@ -107,13 +143,28 @@ export default function HistoryPage() {
       });
       const data = await safeFetchJson(res);
       if (data.success) {
-        alert("Pesanan dibatalkan. Poin dikembalikan.");
-        setOrders(orders.map(o => o.id === orderId ? { ...o, status: "CANCELLED" } : o));
+        toast.info("Pesanan Dibatalkan", "Eco-Points Anda telah dikembalikan ke saldo akun.");
+        const cancelledIds = new Set((data.data || []).map((order: any) => order.id));
+        setOrders(orders.map(o => cancelledIds.has(o.id) ? { ...o, status: "CANCELLED" } : o));
+        const remainingPoints = (data as { remaining_eco_points?: number }).remaining_eco_points;
+        if (typeof remainingPoints === "number" && typeof window !== "undefined") {
+          try {
+            const raw = localStorage.getItem("user");
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              parsed.eco_points = remainingPoints;
+              localStorage.setItem("user", JSON.stringify(parsed));
+              window.dispatchEvent(new Event("ecohub-auth-changed"));
+            }
+          } catch {
+            // ignore storage parse failure
+          }
+        }
       } else {
-        alert(data.message || "Gagal membatalkan pesanan");
+        toast.error("Gagal Membatalkan", data.message || "Gagal membatalkan pesanan");
       }
     } catch (err) {
-      alert("Terjadi kesalahan jaringan");
+      toast.error("Gangguan Jaringan", "Terjadi kesalahan koneksi ke server.");
     }
   };
 
@@ -127,13 +178,16 @@ export default function HistoryPage() {
       });
       const data = await safeFetchJson(res);
       if (data.success) {
-        alert("Pesanan selesai! Terima kasih.");
-        setOrders(orders.map(o => o.id === orderId ? { ...o, status: "COMPLETED" } : o));
+        toast.success("Pesanan Selesai!", "Terima kasih telah berkontribusi pada ekonomi sirkular.");
+        const completedIds = new Set((data.data?.orders || [{ id: orderId }]).map((order: { id: string }) => order.id));
+        setOrders((current) => current.map((order) => (
+          completedIds.has(order.id) ? { ...order, status: "COMPLETED" } : order
+        )));
       } else {
-        alert(data.message || "Gagal menyelesaikan pesanan");
+        toast.error("Gagal Menyelesaikan", data.message || "Gagal menyelesaikan pesanan");
       }
     } catch (err) {
-      alert("Terjadi kesalahan jaringan");
+      toast.error("Gangguan Jaringan", "Terjadi kesalahan koneksi ke server.");
     }
   };
 
@@ -181,8 +235,11 @@ export default function HistoryPage() {
               setTotalPages(transData.data.pagination?.totalPages || 1);
             }
           }
-        } else if (activeTab === "ORDERS") {
+        } else if (activeTab === "ORDERS" && !isAdmin) {
           let url = `${API}/api/orders/my?page=${page}&limit=10`;
+          if (orderStatusFilter !== "ALL") {
+            url += `&status=${orderStatusFilter}`;
+          }
           const orderRes = await fetch(url, {
             headers: { Authorization: `Bearer ${token}` },
           }).catch(() => null);
@@ -203,7 +260,33 @@ export default function HistoryPage() {
     };
 
     fetchData();
-  }, [page, statusFilter, activeTab, router]);
+  }, [page, statusFilter, orderStatusFilter, activeTab, router]);
+
+  useEffect(() => {
+    if (activeTab !== "ORDERS") return;
+    const refreshOrders = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) return;
+        const statusParam = orderStatusFilter !== "ALL" ? `&status=${orderStatusFilter}` : "";
+        const res = await fetch(`${API}/api/orders/my?page=${page}&limit=10${statusParam}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await safeFetchJson(res);
+        if (!res.ok || !data.success) {
+          console.error("Gagal memperbarui status pesanan:", data.message);
+          return;
+        }
+        setOrders(data.data.orders || []);
+        setTotalPages(data.data.pagination?.totalPages || 1);
+      } catch (error) {
+        console.error("Gagal memperbarui status pesanan:", error);
+      }
+    };
+
+    const intervalId = window.setInterval(refreshOrders, 20000);
+    return () => window.clearInterval(intervalId);
+  }, [activeTab, page, orderStatusFilter]);
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -218,11 +301,109 @@ export default function HistoryPage() {
 
   const getFullImageUrl = (url: string | null) => {
     if (!url) return "";
-    if (url.startsWith("http")) return url;
+    if (url.startsWith("http") || url.startsWith("data:") || url.startsWith("/images/")) {
+      return url;
+    }
     return `${API}${url.startsWith("/") ? url : `/${url}`}`;
   };
 
-  const filteredOrders = orders.filter(o => orderStatusFilter === "ALL" || o.status === orderStatusFilter);
+  const isPointRedemptionOrder = (order: any) =>
+    order?.redeem_full === true || ((order?.points_used || 0) > 0 && (order?.final_price_idr || 0) === 0);
+
+  const getOrderPaymentMethodLabel = (order: any) => {
+    const ref = String(order?.checkout_reference || "");
+    const pts = order?.points_used || 0;
+    const due = order?.final_price_idr || 0;
+    const match = ref.match(/^ECO-(TUNAI|QRIS|TRANSFER|EWALLET|ECO_POINTS)-/);
+    const methodCode = match ? match[1] : (due === 0 ? "ECO_POINTS" : "QRIS");
+    const methodLabel =
+      methodCode === "TUNAI"
+        ? "Tunai / COD"
+        : methodCode === "TRANSFER"
+        ? "Transfer Bank"
+        : methodCode === "EWALLET"
+        ? "E-Wallet"
+        : methodCode === "ECO_POINTS"
+        ? "100% Eco-Points"
+        : "QRIS";
+    if (pts > 0 && due > 0) return `Split Poin + ${methodLabel}`;
+    return methodLabel;
+  };
+
+  const isSelfPickupOrder = (order: any) =>
+    Boolean(order?.is_self_pickup || String(order?.courier || "").toUpperCase() === "SELF_PICKUP");
+
+  const getClaimStatusBadge = (order: any) => {
+    const isVoucher = order?.order_type === "VOUCHER" || Boolean(order?.voucher_code);
+    const isRedemption = isPointRedemptionOrder(order);
+    const hasShippingAddress = order?.has_shipping_address ?? Boolean(order?.shipping_address_id);
+    const isSelfPickup = isSelfPickupOrder(order);
+
+    if (order?.status === "CANCELLED") {
+      return { label: "Dibatalkan", cls: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20" };
+    }
+    if (isVoucher && order?.status === "COMPLETED") {
+      return { label: "Kode Voucher Aktif", cls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20" };
+    }
+    if (isSelfPickup) {
+      if (order?.status === "PENDING") {
+        return { label: "Menunggu Pembayaran (Ambil Pos RW)", cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" };
+      }
+      if (order?.status === "PAID") {
+        return { label: "Menunggu Disiapkan Admin RW", cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" };
+      }
+      if (order?.status === "PACKING") {
+        return { label: "Sedang Disiapkan di Pos RW", cls: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20" };
+      }
+      if (order?.status === "PACKAGED") {
+        return { label: "Siap Diambil di Pos RW", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" };
+      }
+      if (order?.status === "SHIPPED") {
+        return { label: "Siap / Diserahkan di Pos RW", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" };
+      }
+      if (order?.status === "COMPLETED") {
+        return { label: "Sudah Diambil di Pos RW", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" };
+      }
+    }
+    if (isRedemption && order?.status === "PAID" && !hasShippingAddress) {
+      return { label: "Siap Diambil di Drop Point RW", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" };
+    }
+    if (order?.status === "PENDING") {
+      return { label: "Menunggu Pembayaran", cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" };
+    }
+    if (order?.status === "PAID") {
+      return { label: "Menunggu Konfirmasi Admin", cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" };
+    }
+    if (order?.status === "PACKING") {
+      return { label: "Sedang Dikemas", cls: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20" };
+    }
+    if (order?.status === "PACKAGED") {
+      return { label: "Sudah Dikemas", cls: "bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20" };
+    }
+    if (order?.status === "SHIPPED") {
+      return { label: "Sedang Dikirim", cls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20" };
+    }
+    if (order?.status === "COMPLETED") {
+      return { label: isRedemption ? "Penukaran Poin Selesai" : "Pembelian Produk Selesai", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" };
+    }
+    return { label: "Pembelian Produk Selesai", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" };
+  };
+
+  const filteredOrders = orders.filter((o) => {
+    const statusOk = orderStatusFilter === "ALL" || o.status === orderStatusFilter;
+    if (!statusOk) return false;
+    if (orderCategoryFilter === "REDEMPTION") return isPointRedemptionOrder(o);
+    if (orderCategoryFilter === "PURCHASE") return !isPointRedemptionOrder(o);
+    return true;
+  });
+  const selectedCheckoutOrders = selectedOrderToPay?.checkout_reference
+    ? orders.filter(o => o.checkout_reference === selectedOrderToPay.checkout_reference)
+    : selectedOrderToPay ? [selectedOrderToPay] : [];
+  const selectedCheckoutAmount = selectedCheckoutOrders.reduce(
+    (total, order) => total + order.final_price_idr + order.shipping_cost_idr
+      - Math.min(order.shipping_cost_idr, pointsToIdr(order.shipping_points_used)),
+    0,
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 font-inter">
@@ -247,6 +428,7 @@ export default function HistoryPage() {
               </span>
             </div>
           </div>
+          <ThemeToggle />
         </div>
       </nav>
 
@@ -302,12 +484,14 @@ export default function HistoryPage() {
           >
             Setoran Sampah
           </button>
-          <button 
-            className={`pb-3 px-6 font-semibold text-sm border-b-2 transition-colors ${activeTab === "ORDERS" ? "border-emerald-500 text-emerald-600 dark:text-emerald-400" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-            onClick={() => { setActiveTab("ORDERS"); setPage(1); }}
-          >
-            Riwayat Pembelian
-          </button>
+          {!isAdmin && (
+            <button 
+              className={`pb-3 px-6 font-semibold text-sm border-b-2 transition-colors ${activeTab === "ORDERS" ? "border-emerald-500 text-emerald-600 dark:text-emerald-400" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              onClick={() => { setActiveTab("ORDERS"); setPage(1); }}
+            >
+              Riwayat Pembelian
+            </button>
+          )}
         </div>
 
         {/* Filters (Only for Waste Tab) */}
@@ -338,29 +522,63 @@ export default function HistoryPage() {
         )}
 
         {/* Filters (Only for Orders Tab) */}
-        {activeTab === "ORDERS" && (
-          <div className="flex flex-col sm:flex-row items-center justify-between mb-6 gap-4 animate-in fade-in">
-            <h2 className="font-heading font-semibold text-xl text-foreground dark:text-foreground w-full sm:w-auto">
-              Riwayat Pesanan
-            </h2>
-          <div className="flex gap-2 w-full sm:w-auto overflow-x-auto pb-2 sm:pb-0 hide-scrollbar">
-            {["ALL", "PENDING", "PAID", "COMPLETED", "CANCELLED"].map((status) => (
-              <button
-                key={status}
-                onClick={() => {
-                  setOrderStatusFilter(status);
-                  setPage(1);
-                }}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap ${
-                  orderStatusFilter === status
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : "bg-white dark:bg-slate-800 text-foreground dark:text-foreground hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700"
-                }`}
-              >
-                {status === "ALL" ? "Semua" : status === "PENDING" ? "Menunggu Bayar" : status === "PAID" ? "Dikemas" : status === "COMPLETED" ? "Selesai" : "Batal"}
-              </button>
-            ))}
-          </div>
+        {activeTab === "ORDERS" && !isAdmin && (
+          <div className="space-y-4 mb-6 animate-in fade-in">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="font-heading font-semibold text-xl text-foreground dark:text-foreground">
+                Pesanan & Penukaran Poin
+              </h2>
+              <div className="flex gap-2 overflow-x-auto pb-1 sm:pb-0">
+                {([
+                  { key: "ALL" as const, label: "Semua Jenis" },
+                  { key: "PURCHASE" as const, label: "Pembelian Produk" },
+                  { key: "REDEMPTION" as const, label: "Penukaran Poin (Sembako/Voucher)" },
+                ]).map((cat) => (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      setOrderCategoryFilter(cat.key);
+                      setPage(1);
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors ${
+                      orderCategoryFilter === cat.key
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-card text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2 w-full overflow-x-auto pb-2 sm:pb-0 hide-scrollbar">
+              {[
+                { key: "ALL", label: "Semua" },
+                { key: "PENDING", label: "Menunggu bayar" },
+                { key: "PAID", label: "Menunggu admin" },
+                { key: "PACKING", label: "Sedang dikemas" },
+                { key: "PACKAGED", label: "Sudah dikemas" },
+                { key: "SHIPPED", label: "Dikirim" },
+                { key: "COMPLETED", label: "Selesai" },
+                { key: "CANCELLED", label: "Batal" },
+              ].map(({ key: status, label }) => (
+                <button
+                  key={status}
+                  onClick={() => {
+                    setOrderStatusFilter(status);
+                    setPage(1);
+                  }}
+                  className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap ${
+                    orderStatusFilter === status
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "bg-white dark:bg-slate-800 text-foreground dark:text-foreground hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -369,7 +587,7 @@ export default function HistoryPage() {
           <div className="flex justify-center items-center py-20">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500"></div>
           </div>
-        ) : activeTab === "WASTE" ? (
+        ) : activeTab === "WASTE" || isAdmin ? (
           transactions.length > 0 ? (
             <div className="space-y-4">
               {transactions.map((transaction) => (
@@ -397,7 +615,7 @@ export default function HistoryPage() {
                         <div className="flex flex-wrap items-center gap-3 mt-3">
                           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm font-medium text-foreground dark:text-foreground">
                             <Scale className="h-4 w-4 text-emerald-500" />
-                            {transaction.weight} kg
+                            {transaction.weight_kg ?? transaction.weight ?? 0} kg
                           </div>
                           {transaction.status === "VALIDATED" && (
                             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-100 dark:bg-amber-900/30 rounded-lg text-sm font-bold text-amber-600 dark:text-amber-400">
@@ -413,14 +631,14 @@ export default function HistoryPage() {
                     {/* Right Section: Admin, Notes, Photo */}
                     <div className="flex flex-col items-start md:items-end gap-3 md:w-64 shrink-0">
                       {transaction.admin && (
-                        <div className="flex items-center gap-2 text-sm text-foreground dark:text-foreground w-full justify-start md:justify-end bg-slate-50  px-3 py-2 rounded-xl">
+                        <div className="flex items-center gap-2 text-sm text-foreground dark:text-foreground w-full justify-start md:justify-end bg-slate-50 dark:bg-slate-800/60 px-3 py-2 rounded-xl">
                           <User className="h-4 w-4 text-foreground" />
                           <span className="truncate">Admin: {transaction.admin.name}</span>
                         </div>
                       )}
                       
                       {transaction.notes && (
-                        <div className="text-sm text-foreground dark:text-foreground w-full text-left md:text-right italic bg-slate-50  px-3 py-2 rounded-xl border border-slate-100 dark:border-slate-800">
+                        <div className="text-sm text-foreground dark:text-foreground w-full text-left md:text-right italic bg-slate-50 dark:bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-100 dark:border-slate-800">
                           "{transaction.notes}"
                         </div>
                       )}
@@ -494,11 +712,32 @@ export default function HistoryPage() {
                 className="bg-white dark:bg-slate-900 rounded-lg p-6 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col md:flex-row gap-6 hover:shadow-md transition-shadow"
               >
                 <div className="w-24 h-24 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 relative">
-                  <img src={getFullImageUrl(order.product?.image_url) || "https://images.unsplash.com/photo-1627123424574-724758594e93?auto=format&fit=crop&w=800&q=80"} alt={order.product?.name} className="w-full h-full object-cover" />
+                  <img
+                    src={getFullImageUrl(order.product?.image_url) || "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=800&q=80"}
+                    alt={order.product?.name || "Produk EcoHub"}
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=800&q=80";
+                    }}
+                  />
                 </div>
                 <div className="flex-1 flex flex-col justify-center">
                   <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start mb-2 gap-2">
                     <div>
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getClaimStatusBadge(order).cls}`}>
+                          {getClaimStatusBadge(order).label}
+                        </span>
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-foreground">
+                          {getOrderPaymentMethodLabel(order)}
+                        </span>
+                        {isSelfPickupOrder(order) && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                            <Store className="w-3 h-3" /> Ambil di Pos RW · Gratis Ongkir
+                          </span>
+                        )}
+                      </div>
                       <h3 className="font-heading font-semibold text-lg text-foreground">{order.product?.name || "Produk Dihapus"}</h3>
                       <div className="flex items-center text-sm text-muted-foreground gap-4 mt-1">
                         <div className="flex items-center gap-1">
@@ -516,10 +755,65 @@ export default function HistoryPage() {
                     </span>
                     {order.points_used > 0 && (
                       <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2.5 py-1 rounded-full flex items-center gap-1">
-                        <Award className="h-3.5 w-3.5" /> Diskon {order.points_used} Poin
+                        <Award className="h-3.5 w-3.5" />
+                        {order.redeem_full ? "Tebus penuh" : "Diskon"} {order.points_used} pts
+                        (Rp {Math.min(
+                          pointsToIdr(order.points_used),
+                          (order.product?.price_idr || 0) * order.quantity,
+                        ).toLocaleString("id-ID")})
                       </span>
                     )}
                   </div>
+                  {order.shipping_cost_idr > 0 && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Ongkir {order.courier || ""}: Rp {order.shipping_cost_idr.toLocaleString("id-ID")}
+                      {order.shipping_points_used > 0 && ` · subsidi ${order.shipping_points_used} pts`}
+                    </p>
+                  )}
+                  {isSelfPickupOrder(order) && ["PAID", "PACKING", "PACKAGED", "SHIPPED"].includes(order.status) && (() => {
+                    const pickupPos = getRwStation(ACTIVE_RW);
+                    return (
+                      <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
+                            <Store className="w-3.5 h-3.5" /> Lokasi Pengambilan: {pickupPos.name}
+                          </p>
+                          <p className="text-muted-foreground mt-0.5">
+                            {pickupPos.address} · {pickupPos.schedule}
+                          </p>
+                        </div>
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${pickupPos.lat},${pickupPos.lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0"
+                        >
+                          <Navigation className="w-3.5 h-3.5" /> Rute Maps
+                        </a>
+                      </div>
+                    );
+                  })()}
+                  {order.voucher_code && (
+                    <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-900/50 dark:bg-blue-950/20">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">Kode Voucher Aktif (Simulasi)</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(order.voucher_code);
+                            toast.success("Kode Voucher Disalin", order.voucher_code);
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 dark:text-blue-300 hover:underline"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> Salin
+                        </button>
+                      </div>
+                      <p className="mt-1 font-mono text-lg font-black tracking-wider">{order.voucher_code}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Kode demo Eco Hub, tidak berlaku di layanan e-wallet, operator, atau PLN sebenarnya.
+                      </p>
+                    </div>
+                  )}
                   
                   {order.status === "PENDING" && (
                     <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
@@ -531,10 +825,12 @@ export default function HistoryPage() {
                       </Button>
                     </div>
                   )}
-                  {order.status === "PAID" && (
+                  {(isSelfPickupOrder(order)
+                    ? (order.status === "PACKAGED" || order.status === "SHIPPED")
+                    : (order.status === "SHIPPED" || (order.status === "PAID" && !(order.has_shipping_address ?? order.shipping_address_id)))) && (
                     <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                       <Button onClick={() => handleCompleteOrder(order.id)} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-full px-6">
-                        Pesanan Diterima
+                        {isSelfPickupOrder(order) ? "Sudah Diambil di Pos RW" : "Pesanan Diterima"}
                       </Button>
                     </div>
                   )}
@@ -618,7 +914,7 @@ export default function HistoryPage() {
           <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800 text-center relative flex flex-col max-h-[90vh]">
             <div className="p-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 shrink-0">
               <h2 className="text-xl font-bold flex items-center justify-center gap-2">
-                Selesaikan Pembayaran
+                Pembayaran Simulasi
               </h2>
               <div className="flex bg-slate-200/50 dark:bg-slate-800 p-1 rounded-xl mt-4">
                 <button 
@@ -641,7 +937,7 @@ export default function HistoryPage() {
                 <>
                   <div className="bg-white p-4 rounded-2xl shadow-inner border border-slate-100 mb-4 inline-block">
                     <QRCodeSVG 
-                      value={`00020101021126570011ID.CO.QRIS.WWW01189360091531234567890214ID12345678901235204581253033605405${selectedOrderToPay.final_price_idr}5802ID5913ECOHUB MARKET6007JAKARTA6105123456304CA20`}
+                      value={`ECOHUB-DEMO-${selectedOrderToPay.checkout_reference || selectedOrderToPay.id}-${selectedCheckoutAmount}`}
                       size={180}
                       bgColor={"#ffffff"}
                       fgColor={"#000000"}
@@ -649,26 +945,37 @@ export default function HistoryPage() {
                       includeMargin={false}
                     />
                   </div>
-                  <p className="text-sm text-muted-foreground mb-1">Total yang harus dibayar:</p>
+                  <p className="text-sm text-muted-foreground mb-1">Total pembayaran simulasi:</p>
                 </>
               ) : (
                 <div className="w-full flex flex-col items-center mb-6">
                   <div className="w-16 h-16 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full flex items-center justify-center mb-4">
                     <Building className="w-8 h-8" />
                   </div>
-                  <p className="text-sm text-muted-foreground mb-2">BCA Virtual Account</p>
+                  <p className="text-sm text-muted-foreground mb-2">Virtual Account demo (tidak dapat dipakai membayar)</p>
                   <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 w-full justify-between">
                     <span className="font-mono font-bold text-lg tracking-wider text-foreground">8077 1234 5678</span>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary rounded-lg" onClick={() => alert('Nomor VA disalin!')}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-primary rounded-lg"
+                      onClick={() => {
+                        navigator.clipboard?.writeText("807712345678");
+                        toast.success("Nomor VA Disalin!", "8077 1234 5678 telah disalin ke clipboard.");
+                      }}
+                    >
                       <Copy className="h-4 w-4" />
                     </Button>
                   </div>
-                  <p className="text-sm text-muted-foreground mt-6 mb-1">Total yang harus dibayar:</p>
+                  <p className="text-sm text-muted-foreground mt-6 mb-1">Total pembayaran simulasi:</p>
                 </div>
               )}
               <h3 className="text-2xl font-black text-foreground mb-6">
-                Rp {selectedOrderToPay.final_price_idr.toLocaleString("id-ID")}
+                Rp {selectedCheckoutAmount.toLocaleString("id-ID")}
               </h3>
+              <p className="text-xs text-amber-700 dark:text-amber-400 mb-4">
+                QR dan transfer ini hanya simulasi, bukan instrumen pembayaran sungguhan.
+              </p>
 
               <Button onClick={() => executePayOrder(selectedOrderToPay.id)} className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
                 Simulasikan Bayar Berhasil

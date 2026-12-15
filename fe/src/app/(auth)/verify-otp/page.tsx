@@ -42,12 +42,13 @@ function VerifyOtpForm() {
       if (data.success) {
         localStorage.setItem("token", data.data.token);
         localStorage.setItem("user", JSON.stringify(data.data.user));
+        window.dispatchEvent(new Event("ecohub-auth-changed"));
         if (data.data.user?.role === "SUPER_ADMIN" || data.data.user?.role === "ADMIN_RW") {
           router.push("/admin");
         } else if (data.data.user?.role === "B2B_BUYER") {
           router.push("/b2b");
         } else {
-          router.push("/");
+          router.push("/dashboard");
         }
       } else {
         setError(data.message || "Kode OTP tidak valid");

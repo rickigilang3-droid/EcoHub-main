@@ -2,6 +2,7 @@ const prisma = require('../lib/prisma');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { sendOtpEmail } = require('../services/emailService');
+const { ACTIVE_RW, LOCK_ACTIVE_RW, normalizeRw } = require('../lib/rwStations');
 
 const generateOtp = () => {
   return Math.floor(100000 + Math.random() * 900000).toString(); // 6 digit OTP
@@ -15,7 +16,11 @@ const buildOtpPayload = ({ email, otpCode, requireOtp = true }) => ({
 
 const register = async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password, role, rw } = req.body;
+    const targetRole = role || 'CITIZEN';
+    const normalizedRw = LOCK_ACTIVE_RW
+      ? (targetRole === 'CITIZEN' || targetRole === 'ADMIN_RW' ? ACTIVE_RW : null)
+      : (normalizeRw(rw) || (targetRole === 'CITIZEN' || targetRole === 'ADMIN_RW' ? ACTIVE_RW : null));
 
     // Cek apakah user sudah ada
     const existingUser = await prisma.user.findUnique({ where: { email } });
@@ -32,7 +37,8 @@ const register = async (req, res) => {
         name,
         email,
         password_hash,
-        role: role || 'CITIZEN',
+        role: targetRole,
+        rw: normalizedRw,
         is_verified: false,
       },
     });
@@ -98,7 +104,7 @@ const verifyOtp = async (req, res) => {
 
     // Generate JWT
     const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
+      { id: user.id, name: user.name, email: user.email, role: user.role, rw: user.rw },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -111,7 +117,14 @@ const verifyOtp = async (req, res) => {
       message: 'Verifikasi berhasil',
       data: {
         token,
-        user: { id: user.id, name: user.name, email: user.email, role: user.role, eco_points: user.eco_points },
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          rw: user.rw,
+          eco_points: user.eco_points,
+        },
       },
     });
   } catch (error) {
@@ -164,7 +177,7 @@ const login = async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
+      { id: user.id, name: user.name, email: user.email, role: user.role, rw: user.rw },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -174,7 +187,14 @@ const login = async (req, res) => {
       message: 'Login berhasil',
       data: {
         token,
-        user: { id: user.id, name: user.name, email: user.email, role: user.role, eco_points: user.eco_points },
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          rw: user.rw,
+          eco_points: user.eco_points,
+        },
       },
     });
   } catch (error) {
