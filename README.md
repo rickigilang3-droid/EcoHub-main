@@ -19,29 +19,13 @@ Platform web *end-to-end* untuk pemberdayaan ekonomi sirkular lokal tingkat RW y
 
 ## Akun Demo Siap Pakai
 
-### 1. Akun Utama Demo (Pos Pilot RW 04)
-
-| Role | Nama Akun | Email | Password | Keterangan |
-| :--- | :--- | :--- | :--- | :--- |
-| **Warga (`CITIZEN`)** | Ahmad Fauzi (RW 04 Menteng Rawa Jelawe) | `warga@ecohub.id` | `warga123` | QR Setor, Dashboard Warga, Peta Pos RW 04, Marketplace, Checkout Ambil di Pos RW, Volunteer Hub, Sertifikat Dampak PDF |
-| **Admin RW (`ADMIN_RW`)** | Admin Pendamping Pos Bank Sampah Digital RW 04 | `admin@ecohub.id` | `admin123` | Scan QR Setor (+20% bonus prioritas), CRUD Warga, Konfirmasi Pesanan Marketplace, Persetujuan B2B, Laporan & Kas RW (CSV/PDF) |
-| **Mitra Pabrik (`B2B_BUYER`)** | Ricki Gilang Saputra | `ricki@ecohub.id` | `ecoshop123` | Live Stok & Peta GIS Pos RW, Order Bulk + Invoice Otomatis, Konfirmasi Armada Pickup, Sertifikat Dampak ESG PDF |
-| **Super Admin (`SUPER_ADMIN`)** | Super Admin EcoHub | `superadmin@ecohub.id` | `admin123` | Akses manajemen lintas RW |
-
-### 2. Seluruh Akun Seed Multi-RW Lainnya (`be/prisma/seed.js`)
-
-| Role | Wilayah | Nama Akun | Email | Password |
-| :--- | :--- | :--- | :--- | :--- |
-| `ADMIN_RW` | RW 01 | Admin Pos Eco-Drop RW 01 Menteng Dalam (Ir. Hendra Wijaya) | `admin01@ecohub.id` | `admin123` |
-| `ADMIN_RW` | RW 02 | Admin Bank Sampah Melati RW 02 Pancoran (Hj. Siti Rahmawati) | `admin02@ecohub.id` | `admin123` |
-| `ADMIN_RW` | RW 03 | Admin Pos Sirkular Mandiri RW 03 Mampang (Budi Santoso) | `admin03@ecohub.id` | `admin123` |
-| `ADMIN_RW` | RW 04 | Admin Pos Bank Sampah Digital RW 04 (Dimas Pratama) | `admin04@ecohub.id` | `admin123` |
-| `ADMIN_RW` | RW 06 | Admin Pos Hijau Lestari RW 06 Kebayoran Baru (Agus Setiawan) | `admin06@ecohub.id` | `admin123` |
-| `CITIZEN` | RW 01 | Nadia Putri (Warga RW 01 Menteng Dalam, Tebet) | `warga01@ecohub.id` | `warga123` |
-| `CITIZEN` | RW 02 | Dewi Lestari (Warga RW 02 Melati, Pancoran) | `warga02@ecohub.id` | `warga123` |
-| `CITIZEN` | RW 03 | Fajar Nugroho (Warga RW 03 Mampang Prapatan) | `warga03@ecohub.id` | `warga123` |
-| `CITIZEN` | RW 04 | Rina Kusuma (Warga RW 04 Menteng Rawa Jelawe) | `warga04@ecohub.id` | `warga123` |
-| `CITIZEN` | RW 06 | Sari Wulandari (Warga RW 06 Kebayoran Baru) | `warga06@ecohub.id` | `warga123` |
+| Role | Email | Password | Fokus Fitur Demo |
+| :--- | :--- | :--- | :--- |
+| **Warga (`CITIZEN`)** | `amelia@ecohub.id` | `rigskind` | QR Setor, Dashboard Warga, Peta Pos RW, Marketplace, Checkout Ambil di Pos RW, Volunteer Hub, Sertifikat Dampak PDF |
+| **Warga (`CITIZEN`)** | `aang@ecohub.id` | `rigskind` | Akun Warga untuk demo setor sampah & interaksi marketplace |
+| **Warga (`CITIZEN`)** | `baki@ecohub.id` | `rigskind` | Akun Warga untuk demo leaderboard & penukaran poin |
+| **Admin RW (`ADMIN_RW`)** | `admin@ecohub.id` | `rigskind` | Scan QR Setor (+20% bonus prioritas), CRUD Warga, Konfirmasi Pesanan Marketplace, Persetujuan B2B, Laporan & Kas RW (CSV/PDF) |
+| **Mitra Pabrik (`B2B_BUYER`)** | `ricki@ecohub.id` | `ecoshop123` | Live Stok & Peta GIS Pos RW, Order Bulk + Invoice Otomatis, Konfirmasi Armada Pickup, Sertifikat Dampak ESG PDF |
 
 > **Catatan:**
 > - Pendaftaran akun baru secara publik (`/register`) dibatasi khusus untuk role **Warga (`CITIZEN`)**.
