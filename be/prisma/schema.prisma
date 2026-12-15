@@ -70,6 +70,8 @@ model User {
   event_participations     EventParticipant[]
   addresses                UserAddress[]
   rw            String?
+  gender        String?
+  age           Int?
 }
 
 model Otp {

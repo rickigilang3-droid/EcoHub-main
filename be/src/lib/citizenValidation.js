@@ -13,6 +13,37 @@ function parseEcoPoints(rawValue, defaultValue = 0) {
   return { valid: true, value: num };
 }
 
+function parseGender(rawValue) {
+  if (rawValue === undefined) {
+    return { valid: true, provided: false };
+  }
+  if (rawValue === null || rawValue === '') {
+    return { valid: true, provided: true, value: null };
+  }
+  const normalized = String(rawValue).trim().toUpperCase();
+  if (normalized === 'L' || normalized === 'LAKI-LAKI' || normalized === 'LAKI_LAKI' || normalized === 'MALE') {
+    return { valid: true, provided: true, value: 'L' };
+  }
+  if (normalized === 'P' || normalized === 'PEREMPUAN' || normalized === 'FEMALE') {
+    return { valid: true, provided: true, value: 'P' };
+  }
+  return { valid: false, message: 'Jenis kelamin harus Laki-laki (L) atau Perempuan (P).' };
+}
+
+function parseAge(rawValue) {
+  if (rawValue === undefined) {
+    return { valid: true, provided: false };
+  }
+  if (rawValue === null || rawValue === '') {
+    return { valid: true, provided: true, value: null };
+  }
+  const num = Number(rawValue);
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1 || num > 120) {
+    return { valid: false, message: 'Umur harus berupa bilangan bulat antara 1 hingga 120 tahun.' };
+  }
+  return { valid: true, provided: true, value: num };
+}
+
 function validateCreateCitizenInput(payload = {}) {
   const rawName = typeof payload.name === 'string' ? payload.name.trim() : '';
   if (rawName.length < 2) {
@@ -34,6 +65,16 @@ function validateCreateCitizenInput(payload = {}) {
     return { valid: false, message: pointsCheck.message };
   }
 
+  const genderCheck = parseGender(payload.gender);
+  if (!genderCheck.valid) {
+    return { valid: false, message: genderCheck.message };
+  }
+
+  const ageCheck = parseAge(payload.age);
+  if (!ageCheck.valid) {
+    return { valid: false, message: ageCheck.message };
+  }
+
   const isVerified = payload.is_verified !== undefined ? Boolean(payload.is_verified) : true;
   const rw = typeof payload.rw === 'string' && payload.rw.trim() ? payload.rw.trim() : undefined;
 
@@ -45,6 +86,8 @@ function validateCreateCitizenInput(payload = {}) {
       password: rawPassword,
       eco_points: pointsCheck.value,
       is_verified: isVerified,
+      ...(genderCheck.provided ? { gender: genderCheck.value } : {}),
+      ...(ageCheck.provided ? { age: ageCheck.value } : {}),
       ...(rw ? { rw } : {}),
     },
   };
@@ -87,6 +130,22 @@ function validateUpdateCitizenInput(payload = {}) {
 
   if (payload.is_verified !== undefined) {
     data.is_verified = Boolean(payload.is_verified);
+  }
+
+  const genderCheck = parseGender(payload.gender);
+  if (!genderCheck.valid) {
+    return { valid: false, message: genderCheck.message };
+  }
+  if (genderCheck.provided) {
+    data.gender = genderCheck.value;
+  }
+
+  const ageCheck = parseAge(payload.age);
+  if (!ageCheck.valid) {
+    return { valid: false, message: ageCheck.message };
+  }
+  if (ageCheck.provided) {
+    data.age = ageCheck.value;
   }
 
   if (payload.rw !== undefined && typeof payload.rw === 'string' && payload.rw.trim()) {

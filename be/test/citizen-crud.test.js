@@ -80,3 +80,58 @@ test('validateUpdateCitizenInput supports partial updates and optional password 
   const empty = validateUpdateCitizenInput({ password: '' });
   assert.equal(empty.valid, false);
 });
+
+test('validateCreateCitizenInput and validateUpdateCitizenInput validate gender and age', () => {
+  const created = validateCreateCitizenInput({
+    name: 'Amelia Putri',
+    email: 'amelia@ecohub.id',
+    password: 'password123',
+    gender: 'Perempuan',
+    age: '28',
+  });
+  assert.equal(created.valid, true);
+  assert.equal(created.data.gender, 'P');
+  assert.equal(created.data.age, 28);
+
+  const createdMale = validateCreateCitizenInput({
+    name: 'Aang Wijaya',
+    email: 'aang@ecohub.id',
+    password: 'password123',
+    gender: 'L',
+    age: 35,
+  });
+  assert.equal(createdMale.valid, true);
+  assert.equal(createdMale.data.gender, 'L');
+  assert.equal(createdMale.data.age, 35);
+
+  const invalidGender = validateCreateCitizenInput({
+    name: 'Andi',
+    email: 'andi@mail.com',
+    password: 'password123',
+    gender: 'X',
+  });
+  assert.equal(invalidGender.valid, false);
+
+  const invalidAgeZero = validateCreateCitizenInput({
+    name: 'Andi',
+    email: 'andi@mail.com',
+    password: 'password123',
+    age: 0,
+  });
+  assert.equal(invalidAgeZero.valid, false);
+
+  const invalidAgeOver = validateCreateCitizenInput({
+    name: 'Andi',
+    email: 'andi@mail.com',
+    password: 'password123',
+    age: 150,
+  });
+  assert.equal(invalidAgeOver.valid, false);
+
+  const invalidAgeDecimal = validateUpdateCitizenInput({ age: 22.5 });
+  assert.equal(invalidAgeDecimal.valid, false);
+
+  const clearDemographics = validateUpdateCitizenInput({ gender: '', age: null });
+  assert.equal(clearDemographics.valid, true);
+  assert.deepEqual(clearDemographics.data, { gender: null, age: null });
+});

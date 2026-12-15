@@ -130,14 +130,21 @@ const searchUser = async (req, res) => {
 // GET /api/users/citizens — Admin: daftar warga (terfilter sesuai RW admin)
 const getCitizens = async (req, res) => {
   try {
-    const { page = 1, limit = 20, q, rw } = req.query;
+    const { page = 1, limit = 20, q, rw, gender } = req.query;
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const adminRw = await getScopedAdminRw(req);
     const rwFilter = LOCK_ACTIVE_RW ? ACTIVE_RW : (adminRw || normalizeRw(rw));
+    const normalizedGender = typeof gender === 'string' ? gender.trim().toUpperCase() : '';
+    const genderFilter = normalizedGender === 'L' || normalizedGender === 'P' ? normalizedGender : null;
 
-    const where = {
+    const baseWhere = {
       role: 'CITIZEN',
       ...(rwFilter ? { rw: rwFilter } : {}),
+    };
+
+    const where = {
+      ...baseWhere,
+      ...(genderFilter ? { gender: genderFilter } : {}),
       ...(q && {
         OR: [
           { name: { contains: q, mode: 'insensitive' } },
@@ -146,7 +153,7 @@ const getCitizens = async (req, res) => {
       }),
     };
 
-    const [citizens, total] = await Promise.all([
+    const [citizens, total, totalRegistered, maleCount, femaleCount, ageAgg] = await Promise.all([
       prisma.user.findMany({
         where,
         select: {
@@ -154,6 +161,8 @@ const getCitizens = async (req, res) => {
           name: true,
           email: true,
           rw: true,
+          gender: true,
+          age: true,
           eco_points: true,
           qr_code_id: true,
           is_verified: true,
@@ -170,6 +179,10 @@ const getCitizens = async (req, res) => {
         take: parseInt(limit),
       }),
       prisma.user.count({ where }),
+      prisma.user.count({ where: baseWhere }),
+      prisma.user.count({ where: { ...baseWhere, gender: 'L' } }),
+      prisma.user.count({ where: { ...baseWhere, gender: 'P' } }),
+      prisma.user.aggregate({ where: { ...baseWhere, age: { not: null } }, _avg: { age: true } }),
     ]);
 
     const data = citizens.map((c) => ({
@@ -178,10 +191,19 @@ const getCitizens = async (req, res) => {
       transactions_as_citizen: undefined,
     }));
 
+    const averageAge = ageAgg?._avg?.age != null ? Math.round(ageAgg._avg.age * 10) / 10 : null;
+
     res.json({
       success: true,
       data: {
         citizens: data,
+        summary: {
+          total_registered: totalRegistered,
+          male_count: maleCount,
+          female_count: femaleCount,
+          unspecified_gender_count: Math.max(0, totalRegistered - maleCount - femaleCount),
+          average_age: averageAge,
+        },
         pagination: {
           total,
           page: parseInt(page),
@@ -209,6 +231,8 @@ const getCitizenDetail = async (req, res) => {
         name: true,
         email: true,
         rw: true,
+        gender: true,
+        age: true,
         eco_points: true,
         qr_code_id: true,
         is_verified: true,
@@ -368,6 +392,8 @@ const createCitizen = async (req, res) => {
         password_hash,
         role: 'CITIZEN',
         rw: targetRw,
+        gender: parsed.data.gender ?? null,
+        age: parsed.data.age ?? null,
         eco_points: parsed.data.eco_points,
         is_verified: parsed.data.is_verified,
       },
@@ -377,6 +403,8 @@ const createCitizen = async (req, res) => {
         email: true,
         role: true,
         rw: true,
+        gender: true,
+        age: true,
         eco_points: true,
         qr_code_id: true,
         is_verified: true,
@@ -436,6 +464,8 @@ const updateCitizen = async (req, res) => {
     const updateData = {};
     if (parsed.data.name !== undefined) updateData.name = parsed.data.name;
     if (parsed.data.email !== undefined) updateData.email = parsed.data.email;
+    if (parsed.data.gender !== undefined) updateData.gender = parsed.data.gender;
+    if (parsed.data.age !== undefined) updateData.age = parsed.data.age;
     if (parsed.data.eco_points !== undefined) updateData.eco_points = parsed.data.eco_points;
     if (parsed.data.is_verified !== undefined) updateData.is_verified = parsed.data.is_verified;
     if (parsed.data.password) {
@@ -455,6 +485,8 @@ const updateCitizen = async (req, res) => {
         email: true,
         role: true,
         rw: true,
+        gender: true,
+        age: true,
         eco_points: true,
         qr_code_id: true,
         is_verified: true,

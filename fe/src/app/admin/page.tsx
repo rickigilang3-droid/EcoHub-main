@@ -64,6 +64,8 @@ interface CitizenUser {
   name: string;
   email: string;
   rw?: string;
+  gender?: "L" | "P" | null;
+  age?: number | null;
   eco_points: number;
   qr_code_id: string;
   is_verified?: boolean;
@@ -224,8 +226,23 @@ export default function AdminPage() {
   // --- Tab 2: Daftar Warga State ---
   const [wargaList, setWargaList] = useState<CitizenUser[]>([]);
   const [wargaSearch, setWargaSearch] = useState("");
+  const [wargaGenderFilter, setWargaGenderFilter] = useState<"ALL" | "L" | "P">("ALL");
   const [wargaPage, setWargaPage] = useState(1);
+  const [wargaTotal, setWargaTotal] = useState(0);
   const [wargaTotalPages, setWargaTotalPages] = useState(1);
+  const [wargaSummary, setWargaSummary] = useState<{
+    total_registered: number;
+    male_count: number;
+    female_count: number;
+    unspecified_gender_count: number;
+    average_age: number | null;
+  }>({
+    total_registered: 0,
+    male_count: 0,
+    female_count: 0,
+    unspecified_gender_count: 0,
+    average_age: null,
+  });
   const [wargaLoading, setWargaLoading] = useState(false);
   const [selectedCitizenDetail, setSelectedCitizenDetail] = useState<CitizenUser | null>(null);
   const [citizenModalMode, setCitizenModalMode] = useState<"create" | "edit" | null>(null);
@@ -234,6 +251,8 @@ export default function AdminPage() {
     name: "",
     email: "",
     password: "",
+    gender: "" as "" | "L" | "P",
+    age: "",
     eco_points: "0",
     rw: ACTIVE_RW,
     is_verified: true,
@@ -700,18 +719,23 @@ export default function AdminPage() {
   // ==========================================
   // TAB 2: DAFTAR WARGA LOGIC
   // ==========================================
-  const fetchWarga = useCallback(async (page = 1, search = wargaSearch) => {
+  const fetchWarga = useCallback(async (page = 1, search = wargaSearch, genderFilter = wargaGenderFilter) => {
     if (!token) return;
     setWargaLoading(true);
     try {
+      const genderParam = genderFilter !== "ALL" ? `&gender=${genderFilter}` : "";
       const res = await fetch(
-        `${API_URL}/api/users/citizens?page=${page}&q=${encodeURIComponent(search)}`,
+        `${API_URL}/api/users/citizens?page=${page}&q=${encodeURIComponent(search)}${genderParam}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const d = await safeFetchJson(res);
       if (d.success) {
         setWargaList(d.data.citizens);
+        setWargaTotal(d.data.pagination?.total ?? d.data.citizens.length);
         setWargaTotalPages(d.data.pagination.totalPages);
+        if (d.data.summary) {
+          setWargaSummary(d.data.summary);
+        }
         setWargaPage(page);
       }
     } catch (err) {
@@ -719,7 +743,7 @@ export default function AdminPage() {
     } finally {
       setWargaLoading(false);
     }
-  }, [token, wargaSearch]);
+  }, [token, wargaSearch, wargaGenderFilter]);
 
   const openCitizenDetail = async (id: string) => {
     if (!token) return;
@@ -740,6 +764,8 @@ export default function AdminPage() {
       name: "",
       email: "",
       password: "",
+      gender: "",
+      age: "",
       eco_points: "0",
       rw: ACTIVE_RW,
       is_verified: true,
@@ -753,6 +779,8 @@ export default function AdminPage() {
       name: c.name || "",
       email: c.email || "",
       password: "",
+      gender: c.gender === "L" || c.gender === "P" ? c.gender : "",
+      age: typeof c.age === "number" ? String(c.age) : "",
       eco_points: String(c.eco_points ?? 0),
       rw: c.rw || ACTIVE_RW,
       is_verified: c.is_verified ?? true,
@@ -772,6 +800,8 @@ export default function AdminPage() {
       const payload: Record<string, unknown> = {
         name: citizenForm.name.trim(),
         email: citizenForm.email.trim(),
+        gender: citizenForm.gender || null,
+        age: citizenForm.age.trim() === "" ? null : Number(citizenForm.age),
         eco_points: citizenForm.eco_points === "" ? 0 : Number(citizenForm.eco_points),
         rw: LOCK_ACTIVE_RW ? ACTIVE_RW : citizenForm.rw,
         is_verified: citizenForm.is_verified,
@@ -1641,6 +1671,65 @@ export default function AdminPage() {
         {/* ========================================== */}
         {activeTab === "warga" && (
           <div className="admin-card space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-card rounded-2xl border border-border p-4 shadow-sm">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Warga Terdaftar
+                </p>
+                <p className="text-2xl font-black text-foreground mt-1">
+                  {wargaSummary.total_registered}{" "}
+                  <span className="text-sm font-semibold text-muted-foreground">orang</span>
+                </p>
+                <p className="text-[11px] text-primary font-semibold mt-1">
+                  Pos RW {ACTIVE_RW}
+                </p>
+              </div>
+              <div className="bg-card rounded-2xl border border-border p-4 shadow-sm">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Laki-laki
+                </p>
+                <p className="text-2xl font-black text-sky-600 dark:text-sky-400 mt-1">
+                  {wargaSummary.male_count}{" "}
+                  <span className="text-sm font-semibold text-muted-foreground">orang</span>
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Warga terdata (L)
+                </p>
+              </div>
+              <div className="bg-card rounded-2xl border border-border p-4 shadow-sm">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Perempuan
+                </p>
+                <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1">
+                  {wargaSummary.female_count}{" "}
+                  <span className="text-sm font-semibold text-muted-foreground">orang</span>
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Warga terdata (P)
+                </p>
+              </div>
+              <div className="bg-card rounded-2xl border border-border p-4 shadow-sm">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Rata-rata Umur
+                </p>
+                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                  {wargaSummary.average_age !== null ? (
+                    <>
+                      {wargaSummary.average_age}{" "}
+                      <span className="text-sm font-semibold text-muted-foreground">tahun</span>
+                    </>
+                  ) : (
+                    "-"
+                  )}
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  {wargaSummary.unspecified_gender_count > 0
+                    ? `${wargaSummary.unspecified_gender_count} warga belum isi profil`
+                    : "Seluruh profil terisi"}
+                </p>
+              </div>
+            </div>
+
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex gap-2 flex-1">
                 <Input
@@ -1663,6 +1752,38 @@ export default function AdminPage() {
               </Button>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 rounded-xl bg-muted/70 p-1 border border-border">
+                {(
+                  [
+                    { key: "ALL", label: "Semua" },
+                    { key: "L", label: "Laki-laki" },
+                    { key: "P", label: "Perempuan" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setWargaGenderFilter(opt.key);
+                      fetchWarga(1, wargaSearch, opt.key);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      wargaGenderFilter === opt.key
+                        ? "bg-card text-primary shadow-sm border border-border"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs font-medium text-muted-foreground">
+                Menampilkan <span className="font-bold text-foreground">{wargaList.length}</span> dari{" "}
+                <span className="font-bold text-foreground">{wargaTotal}</span> warga
+              </p>
+            </div>
+
             {wargaLoading ? (
               <div className="flex justify-center p-12">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -1675,6 +1796,7 @@ export default function AdminPage() {
                       <thead className="bg-muted/70 text-muted-foreground text-xs uppercase font-bold tracking-wider border-b border-border">
                         <tr>
                           <th className="px-6 py-4">Warga</th>
+                          <th className="px-6 py-4">Jenis Kelamin &amp; Umur</th>
                           <th className="px-6 py-4 text-center">Total Transaksi</th>
                           <th className="px-6 py-4">Terakhir Aktif</th>
                           <th className="px-6 py-4 text-right">Eco Points</th>
@@ -1713,6 +1835,24 @@ export default function AdminPage() {
                                   </div>
                                   <p className="text-xs text-muted-foreground">{w.email}</p>
                                 </div>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {w.gender === "L" ? (
+                                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300">
+                                    Laki-laki
+                                  </span>
+                                ) : w.gender === "P" ? (
+                                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                                    Perempuan
+                                  </span>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">-</span>
+                                )}
+                                <span className="text-xs font-semibold text-muted-foreground">
+                                  {typeof w.age === "number" ? `${w.age} thn` : "Umur -"}
+                                </span>
                               </div>
                             </td>
                             <td className="px-6 py-4 text-center text-muted-foreground font-medium">
@@ -1761,7 +1901,7 @@ export default function AdminPage() {
                         ))}
                         {wargaList.length === 0 && (
                           <tr>
-                            <td colSpan={5} className="px-6 py-12 text-center text-muted-foreground">
+                            <td colSpan={6} className="px-6 py-12 text-center text-muted-foreground">
                               Tidak ada warga ditemukan.
                             </td>
                           </tr>
@@ -1849,6 +1989,31 @@ export default function AdminPage() {
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Hapus Akun
                       </Button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 mb-4">
+                      <div className="bg-muted/40 p-3 rounded-xl border border-border">
+                        <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-bold">
+                          Jenis Kelamin
+                        </p>
+                        <p className="font-bold text-sm text-foreground mt-0.5">
+                          {selectedCitizenDetail.gender === "L"
+                            ? "Laki-laki"
+                            : selectedCitizenDetail.gender === "P"
+                              ? "Perempuan"
+                              : "Belum diisi"}
+                        </p>
+                      </div>
+                      <div className="bg-muted/40 p-3 rounded-xl border border-border">
+                        <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-bold">
+                          Umur
+                        </p>
+                        <p className="font-bold text-sm text-foreground mt-0.5">
+                          {typeof selectedCitizenDetail.age === "number"
+                            ? `${selectedCitizenDetail.age} tahun`
+                            : "Belum diisi"}
+                        </p>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4 mb-8">
@@ -1992,6 +2157,42 @@ export default function AdminPage() {
                         value={citizenForm.password}
                         onChange={(e) => setCitizenForm((f) => ({ ...f, password: e.target.value }))}
                       />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="citizen-gender" className="text-xs font-bold">
+                          Jenis Kelamin
+                        </Label>
+                        <select
+                          id="citizen-gender"
+                          value={citizenForm.gender}
+                          onChange={(e) =>
+                            setCitizenForm((f) => ({ ...f, gender: e.target.value as "" | "L" | "P" }))
+                          }
+                          className="w-full h-10 rounded-xl border border-input bg-background px-3 text-sm"
+                        >
+                          <option value="">Belum ditentukan</option>
+                          <option value="L">Laki-laki</option>
+                          <option value="P">Perempuan</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="citizen-age" className="text-xs font-bold">
+                          Umur (Tahun)
+                        </Label>
+                        <Input
+                          id="citizen-age"
+                          type="number"
+                          min="1"
+                          max="120"
+                          step="1"
+                          placeholder="Misal: 28"
+                          value={citizenForm.age}
+                          onChange={(e) => setCitizenForm((f) => ({ ...f, age: e.target.value }))}
+                        />
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
