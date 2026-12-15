@@ -3,12 +3,13 @@ const prisma = require('../lib/prisma');
 // GET /api/events — List active upcoming events
 const getEvents = async (req, res) => {
   try {
-    const { page = 1, limit = 10 } = req.query;
+    const { page = 1, limit = 20 } = req.query;
     const skip = (parseInt(page) - 1) * parseInt(limit);
-    
+    const where = { is_active: true, date: { gte: new Date() } };
+
     const [events, total] = await Promise.all([
       prisma.event.findMany({
-        where: { is_active: true, date: { gte: new Date() } },
+        where,
         include: {
           _count: { select: { participants: true } },
         },
@@ -16,7 +17,7 @@ const getEvents = async (req, res) => {
         skip,
         take: parseInt(limit),
       }),
-      prisma.event.count({ where: { is_active: true } }),
+      prisma.event.count({ where }),
     ]);
     
     res.json({

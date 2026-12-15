@@ -1,6 +1,7 @@
 require('dotenv').config();
 const prisma = require('../src/lib/prisma');
 const rewardProducts = require('./rewardProducts');
+const volunteerEvents = require('./volunteerEvents');
 const { ACTIVE_RW } = require('../src/lib/rwStations');
 
 const wasteCategories = [
@@ -471,46 +472,7 @@ async function main() {
 
   // Seed sample events
   console.log('\n🤝 Seeding sample events...');
-  const sampleEvents = [
-    {
-      title: 'Aksi Bersih RW 04 & Pilah Sampah Plastik',
-      description: 'Kegiatan gotong royong membersihkan lingkungan RW 04 sekaligus edukasi cara memilah plastik PET dan HDPE agar memiliki nilai daur ulang maksimal.',
-      location: 'Menteng Rawa Jelawe, Kelurahan Pasar Manggis, Kecamatan Setiabudi, Jakarta Selatan',
-      date: new Date('2026-12-04T08:00:00+07:00'),
-      reward_points: 100,
-      banner_url: null,
-      max_attendees: 50,
-    },
-    {
-      title: 'Workshop Pengolahan Minyak Jelantah Jadi Biodiesel',
-      description: 'Pelatihan praktis bersama ahli daur ulang untuk mengolah minyak goreng bekas menjadi energi terbarukan ramah lingkungan.',
-      location: 'Posyandu Terpadu RT 03',
-      date: new Date('2026-12-11T09:00:00+07:00'),
-      reward_points: 150,
-      banner_url: null,
-      max_attendees: 30,
-    },
-    {
-      title: 'Gerakan RT & Kampus Bebas Plastik (Bonus +20% Poin)',
-      description: 'Kampanye tematik pengurangan plastik sekali pakai bersama mitra Eco-Tumbler & Sedotan Bambu Organik. Setoran botol PET bersih mendapat bonus poin prioritas!',
-      location: 'Menteng Rawa Jelawe, Kelurahan Pasar Manggis, Kecamatan Setiabudi, Jakarta Selatan',
-      date: new Date('2026-12-07T15:30:00+07:00'),
-      reward_points: 120,
-      banner_url: null,
-      max_attendees: 60,
-    },
-    {
-      title: 'Kampanye Tanam Hijau & Tukar Kompos RW',
-      description: 'Penghijauan pekarangan warga dengan Pupuk Kompos Organik 5kg dan Pot Kaca Terarium Botol Bekas hasil kerajinan UMKM lokal.',
-      location: 'Lapangan Serbaguna RW 01 Menteng Dalam',
-      date: new Date('2026-12-18T08:00:00+07:00'),
-      reward_points: 100,
-      banner_url: null,
-      max_attendees: 45,
-    },
-  ];
-
-  for (const ev of sampleEvents) {
+  for (const ev of volunteerEvents) {
     const legacyTitle = ev.title.replace(/RW 04/g, 'RW 05');
     const existing = await prisma.event.findFirst({
       where: { title: { in: [ev.title, legacyTitle] } },
