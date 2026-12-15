@@ -432,7 +432,7 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-24 md:pb-12" ref={containerRef}>
       {/* Sticky Header */}
-      <header className="sticky top-0 z-50 px-4 sm:px-6 lg:px-10 h-20 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-card">
+      <header className="sticky top-0 z-50 px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-card">
         <button
           type="button"
           onClick={() => switchTab("overview")}
@@ -446,45 +446,16 @@ export default function DashboardPage() {
           </span>
         </button>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Button
-            type="button"
-            variant={dashboardTab === "pos" ? "default" : "ghost"}
-            onClick={() => switchTab("pos")}
-            className="hidden lg:inline-flex h-10 gap-1.5 font-bold px-3.5 text-sm"
-          >
-            <MapPin className="h-4 w-4" />
-            Peta Pos
-          </Button>
-          <Button
-            type="button"
-            variant={dashboardTab === "guide" ? "default" : "ghost"}
-            onClick={() => switchTab("guide")}
-            className="hidden lg:inline-flex h-10 gap-1.5 font-bold px-3.5 text-sm"
-          >
-            <Recycle className="h-4 w-4" />
-            Cara Setor
-          </Button>
-          <Button
-            type="button"
-            variant={dashboardTab === "analytics" ? "default" : "ghost"}
-            onClick={() => switchTab("analytics")}
-            className="hidden lg:inline-flex h-10 gap-1.5 font-bold px-3.5 text-sm"
-          >
-            <BarChart3 className="h-4 w-4" />
-            Statistik
-          </Button>
-          <ThemeToggle />
-          <NotificationBell />
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <Link href="/marketplace">
-            <Button variant="outline" className="h-10 gap-2 font-bold px-3.5 sm:px-5 text-sm">
-              <Package className="h-4 w-4 sm:h-5 sm:w-5" />
+            <Button variant="ghost" className="h-9 gap-2 font-semibold px-2.5 sm:px-3.5 text-sm text-foreground hover:text-primary">
+              <Package className="h-4 w-4" />
               <span className="hidden sm:inline">Marketplace</span>
             </Button>
           </Link>
           {!isAdmin && (
             <Link href="/events" className="hidden sm:block">
-              <Button variant="outline" className="h-10 gap-2 font-bold px-4 text-sm">
+              <Button variant="ghost" className="h-9 gap-2 font-semibold px-3.5 text-sm text-foreground hover:text-primary">
                 <Users className="h-4 w-4" />
                 <span className="hidden md:inline">Volunteer</span>
               </Button>
@@ -492,13 +463,16 @@ export default function DashboardPage() {
           )}
           {isAdmin && (
             <Link href="/admin">
-              <Button variant="outline" className="h-10 gap-2 font-bold px-4 text-sm">
+              <Button variant="ghost" className="h-9 gap-2 font-semibold px-3.5 text-sm text-foreground hover:text-primary">
                 <Recycle className="h-4 w-4" />
                 <span className="hidden sm:inline">Admin Panel</span>
               </Button>
             </Link>
           )}
-          <Button variant="ghost" onClick={handleLogout} className="h-10 gap-1.5 text-muted-foreground hover:text-foreground font-bold px-3 text-sm">
+          <span className="hidden sm:block h-5 w-px bg-border mx-0.5" />
+          <ThemeToggle />
+          <NotificationBell />
+          <Button variant="ghost" onClick={handleLogout} className="h-9 gap-1.5 text-muted-foreground hover:text-foreground font-semibold px-2.5 sm:px-3 text-sm">
             <LogOut className="h-4 w-4" />
             <span className="hidden sm:inline">Log Out</span>
           </Button>
@@ -526,12 +500,13 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => switchTab("pos")}
+              title={rwStation.address}
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-primary/10 border border-primary/20 text-xs font-bold text-primary hover:bg-primary/15 transition-colors cursor-pointer"
             >
               <MapPin className="w-3.5 h-3.5 shrink-0" />
               <span>{rwStation.rw}</span>
               <span className="text-muted-foreground">·</span>
-              <span className="text-foreground truncate max-w-[220px] sm:max-w-none">{rwStation.address}</span>
+              <span className="text-foreground">{rwStation.areaLabel}</span>
             </button>
             <Button
               onClick={() => setShowQrModal(true)}
@@ -565,7 +540,7 @@ export default function DashboardPage() {
                 : "text-muted-foreground hover:text-foreground hover:bg-card/50"
             }`}
           >
-            <MapPin className="h-4 w-4" /> Peta Pos RW {ACTIVE_RW}
+            <MapPin className="h-4 w-4" /> Peta Pos
             {isWarehouseNearFull && (
               <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Kapasitas gudang hampir penuh" />
             )}
@@ -590,7 +565,7 @@ export default function DashboardPage() {
                 : "text-muted-foreground hover:text-foreground hover:bg-card/50"
             }`}
           >
-            <BarChart3 className="h-4 w-4" /> Statistik RW {ACTIVE_RW}
+            <BarChart3 className="h-4 w-4" /> Statistik
           </button>
         </div>
 
