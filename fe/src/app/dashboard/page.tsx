@@ -61,6 +61,18 @@ const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 const PRIORITY_CATEGORIES = ["Minyak Jelantah", "Elektronik (e-Waste)", "Plastik PET"];
 
+function formatCitizenWasteName(name?: string | null): string {
+  if (!name) return "-";
+  const lower = name.trim().toLowerCase();
+  if (lower.includes("pet")) return "Botol Plastik";
+  if (lower.includes("hdpe")) return "Plastik Tebal";
+  if (lower.includes("e-waste") || lower.includes("elektronik")) return "Elektronik Bekas";
+  if (lower.includes("kardus") || lower.includes("kertas")) return "Kardus & Kertas";
+  if (lower.includes("besi") || lower.includes("logam")) return "Besi & Logam";
+  if (lower.includes("kaca")) return "Botol Kaca";
+  return name;
+}
+
 type DashboardTab = "overview" | "pos" | "guide" | "analytics";
 
 interface User {
@@ -476,7 +488,7 @@ export default function DashboardPage() {
       items: [
         {
           id: "marketplace",
-          label: "Pasar Eco",
+          label: "Tukar Hadiah",
           icon: Package,
           href: "/marketplace",
         },
@@ -498,7 +510,7 @@ export default function DashboardPage() {
           : []),
         {
           id: "leaderboard",
-          label: "Papan Peringkat",
+          label: "Peringkat Warga",
           icon: Trophy,
           href: "/dashboard/leaderboard",
         },
@@ -542,7 +554,7 @@ export default function DashboardPage() {
               Halo, {user.name.split(" ")[0]}
             </h1>
             <p className="text-muted-foreground mt-1 font-medium">
-              Dashboard Warga {rwStation.rw} · {rwStation.name}
+              Beranda Warga {rwStation.rw} · {rwStation.name}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -562,7 +574,7 @@ export default function DashboardPage() {
               className="rounded-2xl font-bold gap-2 h-10 px-4 shadow-md shadow-primary/20"
             >
               <QrCode className="w-4 h-4" />
-              Setor Sampah / Tunjukkan QR
+              Perbesar QR
             </Button>
           </div>
         </div>
@@ -600,7 +612,7 @@ export default function DashboardPage() {
                   <QRCodeSVG value={user.qr_code_id} size={148} fgColor="#059669" level="H" includeMargin={false} />
                 </button>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Tunjukkan QR Code ini ke Admin {rwStation.rw} saat menyetorkan sampah (klik QR untuk perbesar)
+                  Tunjukkan Kode QR ini ke Petugas {rwStation.rw} saat menyetor sampah (ketuk QR untuk memperbesar)
                 </p>
               </div>
 
@@ -682,7 +694,7 @@ export default function DashboardPage() {
                   </div>
                   {isWarehouseNearFull && (
                     <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                      Prioritas Pickup B2B aktif agar kapasitas setor tetap tersedia.
+                      Penjemputan mitra diprioritaskan agar kapasitas setor tetap tersedia.
                     </p>
                   )}
                 </div>
@@ -726,9 +738,9 @@ export default function DashboardPage() {
                       Tukar →
                     </Link>
                   </div>
-                  <p className="text-4xl font-black">{user.eco_points.toLocaleString("id-ID")} <span className="text-lg font-bold">pts</span></p>
+                  <p className="text-4xl font-black">{user.eco_points.toLocaleString("id-ID")} <span className="text-lg font-bold">poin</span></p>
                   <p className="text-xs text-primary-foreground/85 mt-1.5">
-                    Siap ditukar di Marketplace (1 pt = Rp100) · berkurang saat dipakai belanja/tukar
+                    Siap ditukar hadiah (1 poin = Rp100) · berkurang saat dipakai menukar
                   </p>
                 </div>
                 <div className="dashboard-card bg-card rounded-[24px] p-6 border border-border shadow-sm">
@@ -753,8 +765,8 @@ export default function DashboardPage() {
                       </span>
                       <p className="text-sm font-bold text-foreground mt-1">
                         {milestoneRemaining > 0
-                          ? `Kurang ${milestoneRemaining.toLocaleString("id-ID")} pts lagi untuk menukar ${activeMilestone.name}`
-                          : `Poin cukup untuk menukar semua milestone hingga ${activeMilestone.name}!`}
+                          ? `Kurang ${milestoneRemaining.toLocaleString("id-ID")} poin lagi untuk menukar ${activeMilestone.name}`
+                          : `Poin cukup untuk menukar semua target hadiah hingga ${activeMilestone.name}!`}
                       </p>
                     </div>
                     <span className="text-xs font-black text-primary bg-primary/10 px-2.5 py-1 rounded-full shrink-0">
@@ -768,9 +780,9 @@ export default function DashboardPage() {
                     />
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>{user.eco_points.toLocaleString("id-ID")} / {activeMilestone.points.toLocaleString("id-ID")} pts</span>
+                    <span>{user.eco_points.toLocaleString("id-ID")} / {activeMilestone.points.toLocaleString("id-ID")} poin</span>
                     <Link href="/marketplace" className="font-bold text-primary hover:underline">
-                      Tukar di Marketplace →
+                      Tukar Hadiah →
                     </Link>
                   </div>
                 </div>
@@ -782,7 +794,7 @@ export default function DashboardPage() {
                         Bonus Konsistensi &amp; Sampah Prioritas
                       </span>
                       <p className="text-sm font-bold text-foreground mt-1">
-                        Setor rutin {streakTarget} minggu beruntun → Bonus +{streakBonusPts} pts
+                        Setor rutin {streakTarget} minggu beruntun → Bonus +{streakBonusPts} poin
                       </p>
                     </div>
                     <span className="text-xs font-black text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full shrink-0">
@@ -801,25 +813,36 @@ export default function DashboardPage() {
                       />
                     ))}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Sampah prioritas (+{monthlyStats?.priority_bonus_pct ?? 20}% poin):{" "}
-                    <strong className="text-foreground">
-                      {(monthlyStats?.priority_categories || PRIORITY_CATEGORIES).join(", ")}
-                    </strong>
-                  </p>
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-muted-foreground">
+                      Sampah prioritas (+{monthlyStats?.priority_bonus_pct ?? 20}% poin):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(monthlyStats?.priority_categories || PRIORITY_CATEGORIES).map((cat) => (
+                        <span
+                          key={cat}
+                          className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20"
+                        >
+                          {formatCitizenWasteName(cat)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
               {/* 4 In-Page Action Shortcuts */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-                <Button
-                  variant="outline"
-                  onClick={() => setShowQrModal(true)}
-                  className="dashboard-card h-auto py-4 flex flex-col gap-2 rounded-[20px] bg-card text-foreground border border-border hover:bg-muted shadow-sm"
-                >
-                  <QrCode className="h-6 w-6 text-primary" />
-                  <span className="font-semibold text-xs sm:text-sm">QR Setor Saya</span>
-                </Button>
+                <Link href="/marketplace" className="w-full">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="dashboard-card w-full h-auto py-4 flex flex-col gap-2 rounded-[20px] bg-card text-foreground border border-border hover:bg-muted shadow-sm"
+                  >
+                    <ShoppingBag className="h-6 w-6 text-primary" />
+                    <span className="font-semibold text-xs sm:text-sm">Tukar Hadiah</span>
+                  </Button>
+                </Link>
                 <Button
                   type="button"
                   variant="outline"
@@ -844,7 +867,7 @@ export default function DashboardPage() {
                   className="dashboard-card h-auto py-4 flex flex-col gap-2 rounded-[20px] bg-card text-foreground border border-border hover:bg-muted shadow-sm"
                 >
                   <FileText className="h-6 w-6 text-amber-500" />
-                  <span className="font-semibold text-xs sm:text-sm">Sertifikat Impact</span>
+                  <span className="font-semibold text-xs sm:text-sm">Sertifikat Dampak</span>
                 </Button>
               </div>
 
@@ -854,7 +877,7 @@ export default function DashboardPage() {
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <Trophy className="h-5 w-5 text-amber-500" />
-                      <h3 className="font-heading font-bold text-foreground">Badge Saya</h3>
+                      <h3 className="font-heading font-bold text-foreground">Lencana Saya</h3>
                     </div>
                     <span className="text-xs text-muted-foreground font-medium">
                       {badges.filter((b) => b.unlocked).length}/{badges.length} diraih
@@ -875,7 +898,7 @@ export default function DashboardPage() {
                     <div>
                       <div className="flex items-center gap-2">
                         <Crown className="h-5 w-5 text-amber-500" />
-                        <h3 className="font-heading font-bold text-foreground">Leaderboard {rwStation.rw} Bulan Ini</h3>
+                        <h3 className="font-heading font-bold text-foreground">Peringkat Warga {rwStation.rw} Bulan Ini</h3>
                       </div>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         Peringkat dihitung dari <strong>total poin setoran terkumpul</strong> bulan ini (sebelum dipakai tukar).
@@ -912,7 +935,7 @@ export default function DashboardPage() {
                             </p>
                           </div>
                           <span className="text-sm font-bold text-primary shrink-0">
-                            {entry.monthly_points.toLocaleString("id-ID")} pts{" "}
+                            {entry.monthly_points.toLocaleString("id-ID")} poin{" "}
                             <span className="hidden sm:inline text-[11px] font-normal text-muted-foreground">terkumpul</span>
                           </span>
                         </div>
@@ -969,7 +992,7 @@ export default function DashboardPage() {
                       <p className="text-2xl font-black text-foreground">
                         <AnimatedCounter value={analytics.impact_equivalents?.biofuel_liters || 0} decimals={1} suffix=" L" />
                       </p>
-                      <p className="text-[11px] text-muted-foreground font-medium mt-1">Potensi Biofuel</p>
+                      <p className="text-[11px] text-muted-foreground font-medium mt-1">Potensi Bahan Bakar Nabati</p>
                     </div>
                   </div>
 
@@ -1051,7 +1074,7 @@ export default function DashboardPage() {
                               </div>
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <p className="font-semibold text-sm text-foreground">{tx.waste_category.name}</p>
+                                  <p className="font-semibold text-sm text-foreground">{formatCitizenWasteName(tx.waste_category.name)}</p>
                                   {priority && (
                                     <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
                                       <Sparkles className="w-2.5 h-2.5" /> Prioritas +20%
@@ -1077,10 +1100,10 @@ export default function DashboardPage() {
                     <ShoppingBag className="h-12 w-12 text-muted-foreground mb-3 opacity-70" />
                     <p className="font-semibold text-muted-foreground">Belum ada penukaran atau pesanan</p>
                     <p className="text-sm text-muted-foreground mt-1 mb-4">
-                      Tukarkan Eco-Points Anda atau belanja produk ramah lingkungan di Marketplace.
+                      Tukarkan poin Anda untuk mendapatkan sembako atau kebutuhan harian.
                     </p>
                     <Link href="/marketplace">
-                      <Button size="sm" className="rounded-xl font-bold">Buka Eco Marketplace</Button>
+                      <Button size="sm" className="rounded-xl font-bold">Buka Tukar Hadiah</Button>
                     </Link>
                   </div>
                 ) : (
@@ -1122,7 +1145,7 @@ export default function DashboardPage() {
                           <div className="text-right shrink-0">
                             {order.points_used > 0 && (
                               <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                                -{order.points_used.toLocaleString("id-ID")} pts
+                                -{order.points_used.toLocaleString("id-ID")} poin
                               </p>
                             )}
                             <p className="text-xs font-semibold text-foreground">
@@ -1354,7 +1377,7 @@ export default function DashboardPage() {
               </div>
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-primary">Detail Setoran Sampah</span>
-                <h2 className="font-heading font-bold text-lg">{selectedTx.waste_category?.name}</h2>
+                <h2 className="font-heading font-bold text-lg">{formatCitizenWasteName(selectedTx.waste_category?.name)}</h2>
               </div>
             </div>
 
@@ -1365,7 +1388,7 @@ export default function DashboardPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Total Poin Diterima</span>
-                <span className="font-black text-primary">+{selectedTx.points_awarded.toLocaleString("id-ID")} pts</span>
+                <span className="font-black text-primary">+{selectedTx.points_awarded.toLocaleString("id-ID")} poin</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Status Validasi</span>
