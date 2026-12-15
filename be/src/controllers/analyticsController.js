@@ -4,6 +4,7 @@ const { ECO_POINT_VALUE_IDR } = require('../lib/ecoPoints');
 const { getAnalyticsPeriod, buildMonthlyTrend } = require('../lib/analyticsPeriod');
 const { summarizeFinancialReport } = require('../lib/financialReport');
 const { isSelfPickupCourier } = require('../lib/shippingRates');
+const { computeCategoryEnvironmentalImpact } = require('../lib/ecoImpact');
 
 // GET /api/analytics/community — Community-wide or RW-scoped Eco Impact Analytics
 const getCommunityAnalytics = async (req, res) => {
@@ -44,6 +45,16 @@ const getCommunityAnalytics = async (req, res) => {
       ...(rwFilter ? { seller: { rw: rwFilter } } : {}),
     };
 
+    const b2bPendingWhere = {
+      status: 'PENDING',
+      ...(rwFilter ? { rw: rwFilter } : {}),
+    };
+    const completedOrdersWhere = {
+      status: 'COMPLETED',
+      ...(rwFilter ? { buyer: { rw: rwFilter } } : {}),
+      ...periodDateFilter,
+    };
+
     const [
       txAgg,
       categoryBreakdown,
@@ -54,6 +65,8 @@ const getCommunityAnalytics = async (req, res) => {
       pendingMarketplaceOrders,
       lowStockProducts,
       trendTransactions,
+      pendingB2bRequests,
+      completedOrders,
     ] = await Promise.all([
       prisma.dropOffTransaction.aggregate({
         where: txWhere,
@@ -88,6 +101,8 @@ const getCommunityAnalytics = async (req, res) => {
         where: trendWhere,
         select: { created_at: true, weight_kg: true, points_awarded: true },
       }),
+      prisma.b2bRequest.count({ where: b2bPendingWhere }).catch(() => 0),
+      prisma.order.count({ where: completedOrdersWhere }).catch(() => 0),
     ]);
 
     // Fetch waste category details
@@ -102,18 +117,15 @@ const getCommunityAnalytics = async (req, res) => {
     const totalPoints = txAgg._sum.points_awarded || 0;
     const totalTransactions = txAgg._count.id || 0;
 
-    // Environmental Impact Equivalents
-    const carbonSavedKg = Math.round(totalWeightKg * 1.2 * 10) / 10;
-    const plasticSavedKg = Math.round(totalWeightKg * 0.8 * 10) / 10;
-    const treesSaved = Math.round(totalWeightKg * 0.15 * 10) / 10;
-    const biofuelProducedLiters = Math.round(totalWeightKg * 0.4 * 10) / 10;
-
     const breakdown = categoryBreakdown.map(c => ({
       category_name: categoryMap[c.waste_category_id] || 'Lainnya',
       weight_kg: Math.round((c._sum.weight_kg || 0) * 10) / 10,
       points_awarded: c._sum.points_awarded || 0,
       transaction_count: c._count.id || 0,
     }));
+
+    // Environmental Impact Equivalents computed from actual category weights
+    const impactEquivalents = computeCategoryEnvironmentalImpact(breakdown);
 
     res.json({
       success: true,
@@ -138,16 +150,13 @@ const getCommunityAnalytics = async (req, res) => {
         operations: {
           pending_dropoffs: pendingDropoffs,
           pending_marketplace_orders: pendingMarketplaceOrders,
+          pending_b2b_requests: pendingB2bRequests,
+          completed_orders: completedOrders,
           low_stock_products: lowStockProducts,
           low_stock_threshold: 5,
         },
         monthly_trend: buildMonthlyTrend(trendTransactions),
-        impact_equivalents: {
-          carbon_saved_kg: carbonSavedKg,
-          plastic_saved_kg: plasticSavedKg,
-          trees_saved: treesSaved,
-          biofuel_liters: biofuelProducedLiters,
-        },
+        impact_equivalents: impactEquivalents,
         category_breakdown: breakdown,
       },
     });

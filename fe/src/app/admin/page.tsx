@@ -37,6 +37,7 @@ import {
   Trash2,
   FileText,
   Store,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -123,6 +124,8 @@ interface AdminAnalytics {
   operations?: {
     pending_dropoffs: number;
     pending_marketplace_orders: number;
+    pending_b2b_requests?: number;
+    completed_orders?: number;
     low_stock_products: number;
     low_stock_threshold: number;
   };
@@ -186,6 +189,13 @@ const OVERVIEW_PERIODS: { key: OverviewPeriod; label: string }[] = [
   { key: "six_months", label: "6 Bulan" },
   { key: "all_time", label: "Semua Waktu" },
 ];
+
+function formatIdDecimal(value?: number | null, maxDecimals = 1): string {
+  if (value === undefined || value === null || Number.isNaN(Number(value))) return "—";
+  return Number(value).toLocaleString("id-ID", {
+    maximumFractionDigits: maxDecimals,
+  });
+}
 
 export default function AdminPage() {
   const router = useRouter();
@@ -1121,6 +1131,10 @@ export default function AdminPage() {
 
   const isSuperAdminView = !LOCK_ACTIVE_RW && user?.role === "SUPER_ADMIN";
   const adminStation = getRwStation(ACTIVE_RW);
+  const adminDisplayName = (user?.name || `Admin RW ${ACTIVE_RW}`).replace(
+    /RW\s*05/gi,
+    `RW ${ACTIVE_RW}`
+  );
 
   const activeAdminTitleMap: Record<typeof activeTab, string> = {
     overview: "Ringkasan Operasional RW",
@@ -1223,7 +1237,7 @@ export default function AdminPage() {
   return (
     <div ref={containerRef}>
       <RoleSidebarLayout
-        brandSubtitle={isSuperAdminView ? "Super Admin Pusat" : adminStation.name}
+        brandSubtitle={isSuperAdminView ? "Super Admin Pusat" : `Pos RW ${ACTIVE_RW} Utama`}
         roleBadge={isSuperAdminView ? "Super Admin" : `Admin RW ${ACTIVE_RW}`}
         accentTone="emerald"
         activeTitle={activeAdminTitleMap[activeTab]}
@@ -1233,7 +1247,7 @@ export default function AdminPage() {
             : `${adminStation.name} · ${adminStation.areaLabel}`
         }
         sections={adminSidebarSections}
-        userName={user?.name || `Admin RW ${ACTIVE_RW}`}
+        userName={adminDisplayName}
         userEmail={user?.email}
         onLogout={handleAdminLogout}
       >
@@ -1243,25 +1257,23 @@ export default function AdminPage() {
         {/* ========================================== */}
         {activeTab === "overview" && (
           <div className="space-y-6 min-w-0 animate-in fade-in duration-300" aria-busy={analyticsLoading}>
-            <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-              <div className="min-w-0">
-                <h2 className="font-heading text-xl font-black text-foreground">Ringkasan Operasional</h2>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {analytics
-                    ? `Cakupan ${analytics.rw ? `RW ${analytics.rw}` : "semua RW"}. `
-                    : ""}
-                  Ringkasan dan kategori memakai transaksi tervalidasi. Tren selalu menampilkan enam bulan aktual.
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-border bg-muted p-1" role="group" aria-label="Periode ringkasan">
+            {/* Top Scope + Full-Width Period Selector & Actions (No Duplicate Heading, No Clipping) */}
+            <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                {analytics
+                  ? `Cakupan ${analytics.rw ? `RW ${analytics.rw}` : "semua RW"} · `
+                  : ""}
+                Metrik menggunakan transaksi tervalidasi. Grafik tren selalu menampilkan 6 bulan aktual terakhir.
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex flex-wrap rounded-xl border border-border bg-muted p-1 gap-1" role="group" aria-label="Periode ringkasan">
                   {OVERVIEW_PERIODS.map((period) => (
                     <button
                       key={period.key}
                       type="button"
                       aria-pressed={overviewPeriod === period.key}
                       onClick={() => setOverviewPeriod(period.key)}
-                      className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition-colors ${
+                      className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
                         overviewPeriod === period.key
                           ? "bg-card text-primary shadow-sm"
                           : "text-muted-foreground hover:text-foreground"
@@ -1271,12 +1283,12 @@ export default function AdminPage() {
                     </button>
                   ))}
                 </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={fetchAnalytics} disabled={analyticsLoading} className="gap-2">
-                    {analyticsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Activity className="h-4 w-4" />}
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={fetchAnalytics} disabled={analyticsLoading} className="gap-2 rounded-xl font-bold">
+                    {analyticsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                     Muat Ulang
                   </Button>
-                  <Button variant="outline" size="sm" onClick={exportOverviewCsv} disabled={!analytics} className="gap-2">
+                  <Button variant="outline" size="sm" onClick={exportOverviewCsv} disabled={!analytics} className="gap-2 rounded-xl font-bold">
                     <Download className="h-4 w-4" />
                     Ekspor CSV
                   </Button>
@@ -1293,6 +1305,88 @@ export default function AdminPage() {
               </div>
             )}
 
+            {/* 1. Priority Action Queue First (Matches Sidebar Terminology) */}
+            <section className="rounded-2xl border border-border bg-card p-5 shadow-sm min-w-0">
+              <div className="flex items-center gap-2 mb-4">
+                <ClipboardList className="h-5 w-5 text-primary" />
+                <div>
+                  <h3 className="font-heading font-bold text-foreground">Antrean Tugas Admin</h3>
+                  <p className="text-xs text-muted-foreground">Tugas yang perlu segera diproses atau dipantau pengurus pos.</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                {[
+                  {
+                    label: "Setoran menunggu validasi",
+                    count: analytics?.operations?.pending_dropoffs,
+                    cta: "Buka riwayat transaksi",
+                    tab: "riwayat" as const,
+                    urgentTone: "border-amber-500/50 bg-amber-500/5",
+                    countTone: "text-amber-600 dark:text-amber-400",
+                  },
+                  {
+                    label: "Pesanan Pasar Eco",
+                    count: analytics?.operations?.pending_marketplace_orders,
+                    cta: "Kelola pesanan",
+                    tab: "orders" as const,
+                    urgentTone: "border-rose-500/50 bg-rose-500/5",
+                    countTone: "text-rose-600 dark:text-rose-400",
+                  },
+                  {
+                    label: "Produk stok rendah (≤5)",
+                    count: analytics?.operations?.low_stock_products,
+                    cta: "Periksa produk",
+                    tab: "produk" as const,
+                    urgentTone: "border-amber-500/50 bg-amber-500/5",
+                    countTone: "text-amber-600 dark:text-amber-400",
+                    icon: AlertTriangle,
+                  },
+                  {
+                    label: "Pesanan B2B",
+                    count: analytics?.operations?.pending_b2b_requests,
+                    cta: "Buka Pesanan B2B",
+                    tab: "b2b" as const,
+                    urgentTone: "border-sky-500/50 bg-sky-500/5",
+                    countTone: "text-sky-600 dark:text-sky-400",
+                  },
+                ].map((task) => {
+                  const hasAction = typeof task.count === "number" && task.count > 0;
+                  const WarnIcon = task.icon;
+                  return (
+                    <div
+                      key={task.label}
+                      className={`rounded-xl border p-4 min-w-0 transition-colors ${
+                        hasAction ? task.urgentTone : "border-border bg-background/50"
+                      }`}
+                    >
+                      <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
+                        {WarnIcon && <WarnIcon className="h-3.5 w-3.5 text-amber-500 shrink-0" />}
+                        {task.label}
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <p className={`text-2xl font-black ${hasAction ? task.countTone : "text-foreground"}`}>
+                          {typeof task.count === "number" ? task.count : "—"}
+                        </p>
+                        {hasAction && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                            Perlu Tindakan
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab(task.tab)}
+                        className="mt-3 text-xs font-bold text-primary hover:underline cursor-pointer"
+                      >
+                        {task.cta} →
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 2. 6 Operational & Treasury KPI Cards (No Duplicate CO2) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
               <div className="admin-card min-w-0 bg-card text-card-foreground p-5 rounded-2xl border border-border shadow-sm">
                 <div className="flex items-center justify-between gap-3">
@@ -1300,22 +1394,22 @@ export default function AdminPage() {
                   <Recycle className="h-5 w-5 shrink-0 text-emerald-500" />
                 </div>
                 <p className="mt-3 text-3xl font-heading font-black text-foreground">
-                  {analytics ? analytics.total_weight_kg.toLocaleString("id-ID") : "—"} <span className="text-base font-normal text-muted-foreground">kg</span>
+                  {formatIdDecimal(analytics?.total_weight_kg)} <span className="text-base font-normal text-muted-foreground">kg</span>
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">{analytics ? `${analytics.total_transactions} setoran` : "Menunggu data"}</p>
               </div>
 
               <div className="admin-card min-w-0 bg-card text-card-foreground p-5 rounded-2xl border border-border shadow-sm">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Eco-Points Dibagikan</span>
+                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Poin Dibagikan</span>
                   <Award className="h-5 w-5 shrink-0 text-amber-500" />
                 </div>
                 <p className="mt-3 text-3xl font-heading font-black text-foreground">
-                  {analytics ? analytics.total_points.toLocaleString("id-ID") : "—"} <span className="text-base font-normal text-muted-foreground">pts</span>
+                  {analytics ? analytics.total_points.toLocaleString("id-ID") : "—"} <span className="text-base font-normal text-muted-foreground">poin</span>
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {analytics
-                    ? `${analytics.average_points_per_kg ?? "—"} pts/kg · kurs aplikasi ${analytics.point_value_idr != null ? `Rp${analytics.point_value_idr.toLocaleString("id-ID")}/pt` : "belum tersedia"}`
+                    ? `${formatIdDecimal(analytics.average_points_per_kg)} poin/kg · nilai ${analytics.point_value_idr != null ? `Rp${analytics.point_value_idr.toLocaleString("id-ID")}/poin` : "belum tersedia"}`
                     : "Menunggu data"}
                 </p>
               </div>
@@ -1335,129 +1429,94 @@ export default function AdminPage() {
 
               <div className="admin-card min-w-0 bg-card text-card-foreground p-5 rounded-2xl border border-border shadow-sm">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">CO₂ Dicegah (Estimasi)</span>
-                  <Leaf className="h-5 w-5 shrink-0 text-teal-500" />
+                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Pesanan Pasar Eco Selesai</span>
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-teal-500" />
                 </div>
                 <p className="mt-3 text-3xl font-heading font-black text-foreground">
-                  {analytics ? analytics.impact_equivalents.carbon_saved_kg.toLocaleString("id-ID") : "—"} <span className="text-base font-normal text-muted-foreground">kg</span>
+                  {analytics?.operations?.completed_orders ?? "—"} <span className="text-base font-normal text-muted-foreground">pesanan</span>
                 </p>
-                <p className="mt-2 text-xs text-muted-foreground">Estimasi dari berat setoran tervalidasi</p>
+                <p className="mt-2 text-xs text-muted-foreground">Pesanan barang dan voucher telah diselesaikan</p>
               </div>
 
               <div className="admin-card min-w-0 bg-card text-card-foreground p-5 rounded-2xl border border-border shadow-sm">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Saldo Eco-Points Warga</span>
+                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Saldo Poin Warga Beredar</span>
                   <Coins className="h-5 w-5 shrink-0 text-violet-500" />
                 </div>
                 <p className="mt-3 text-3xl font-heading font-black text-foreground">
-                  {analytics?.outstanding_citizen_points?.toLocaleString("id-ID") ?? "—"} <span className="text-base font-normal text-muted-foreground">pts</span>
+                  {analytics?.outstanding_citizen_points?.toLocaleString("id-ID") ?? "—"} <span className="text-base font-normal text-muted-foreground">poin</span>
                 </p>
-                <p className="mt-2 text-xs text-muted-foreground">Saldo saat ini milik warga, bukan kas atau kuota khusus RW</p>
+                <p className="mt-2 text-xs text-muted-foreground">Kewajiban poin aktif milik seluruh warga RW {ACTIVE_RW}</p>
               </div>
 
-              <div className="admin-card min-w-0 bg-card text-card-foreground p-5 rounded-2xl border border-dashed border-amber-500/50 shadow-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Kas Operasional RW</span>
-                  <Wallet className="h-5 w-5 shrink-0 text-amber-500" />
-                </div>
-                <p className="mt-3 text-2xl font-heading font-black text-foreground">Belum tercatat</p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Belum ada buku kas pemasukan/pengeluaran. Data pada tab B2B belum diverifikasi.
-                </p>
-              </div>
-            </div>
-
-            <section className="rounded-2xl border border-border bg-card p-5 shadow-sm min-w-0">
-              <div className="flex items-center gap-2 mb-4">
-                <ClipboardList className="h-5 w-5 text-primary" />
+              <div className="admin-card min-w-0 bg-card text-card-foreground p-5 rounded-2xl border border-dashed border-amber-500/50 shadow-sm flex flex-col justify-between">
                 <div>
-                  <h3 className="font-heading font-bold text-foreground">Antrean Tugas Admin</h3>
-                  <p className="text-xs text-muted-foreground">Jumlah tugas yang masih perlu ditindaklanjuti sekarang.</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                <div className="rounded-xl border border-border p-4 min-w-0">
-                  <p className="text-xs font-semibold text-muted-foreground">Setoran menunggu validasi</p>
-                  <p className="mt-1 text-2xl font-black text-foreground">{analytics?.operations?.pending_dropoffs ?? "—"}</p>
-                  <button type="button" onClick={() => setActiveTab("riwayat")} className="mt-3 text-xs font-bold text-primary hover:underline">Buka riwayat transaksi</button>
-                </div>
-                <div className="rounded-xl border border-border p-4 min-w-0">
-                  <p className="text-xs font-semibold text-muted-foreground">Pesanan marketplace</p>
-                  <p className="mt-1 text-2xl font-black text-foreground">{analytics?.operations?.pending_marketplace_orders ?? "—"}</p>
-                  <button type="button" onClick={() => setActiveTab("orders")} className="mt-3 text-xs font-bold text-primary hover:underline">Kelola pesanan</button>
-                </div>
-                <div className="rounded-xl border border-border p-4 min-w-0">
-                  <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5 text-amber-500" /> Produk stok rendah (≤5)</p>
-                  <p className="mt-1 text-2xl font-black text-foreground">{analytics?.operations?.low_stock_products ?? "—"}</p>
-                  <button type="button" onClick={() => setActiveTab("produk")} className="mt-3 text-xs font-bold text-primary hover:underline">Periksa produk</button>
-                </div>
-                <div className="rounded-xl border border-dashed border-amber-500/50 bg-amber-500/5 p-4 min-w-0">
-                  <p className="text-xs font-semibold text-muted-foreground">Permintaan B2B</p>
-                  <p className="mt-1 text-lg font-black text-foreground">Belum diverifikasi</p>
-                  <button type="button" onClick={() => setActiveTab("b2b")} className="mt-2 text-xs font-bold text-primary hover:underline">Buka tab B2B</button>
-                </div>
-              </div>
-            </section>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0">
-              <div className="admin-card min-w-0 lg:col-span-1 rounded-2xl border border-border bg-card p-5 shadow-sm">
-                <h3 className="font-heading font-bold text-lg mb-4 flex items-center gap-2">
-                  <Leaf className="h-5 w-5 text-emerald-500" /> Dampak Lingkungan
-                </h3>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="min-w-0 p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
-                    <p className="text-xs text-muted-foreground font-semibold mb-1">CO₂ dicegah</p>
-                    <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">{analytics?.impact_equivalents?.carbon_saved_kg ?? "—"} kg</p>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Kas Operasional RW</span>
+                    <Wallet className="h-5 w-5 shrink-0 text-amber-500" />
                   </div>
-                  <div className="min-w-0 p-3 bg-blue-500/10 rounded-xl border border-blue-500/20">
-                    <p className="text-xs text-muted-foreground font-semibold mb-1">Plastik terhindar</p>
-                    <p className="text-lg font-black text-blue-600 dark:text-blue-400">{analytics?.impact_equivalents?.plastic_saved_kg ?? "—"} kg</p>
-                  </div>
-                  <div className="min-w-0 p-3 bg-amber-500/10 rounded-xl border border-amber-500/20">
-                    <p className="text-xs text-muted-foreground font-semibold mb-1">Pohon (estimasi)</p>
-                    <p className="text-lg font-black text-amber-600 dark:text-amber-400">{analytics?.impact_equivalents?.trees_saved ?? "—"}</p>
-                  </div>
-                  <div className="min-w-0 p-3 bg-purple-500/10 rounded-xl border border-purple-500/20">
-                    <p className="text-xs text-muted-foreground font-semibold mb-1">Potensi biofuel</p>
-                    <p className="text-lg font-black text-purple-600 dark:text-purple-400">{analytics?.impact_equivalents?.biofuel_liters ?? "—"} L</p>
-                  </div>
+                  <p className="mt-2.5 text-xl font-heading font-black text-foreground">Rekap Kas &amp; B2B</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Pantau omzet B2B, kas masuk Pasar Eco, dan ekspor PDF/CSV di menu Laporan &amp; Kas RW.
+                  </p>
                 </div>
-              </div>
-
-              <div className="min-w-0 lg:col-span-2 rounded-2xl border border-border bg-card p-5 shadow-sm">
-                <h3 className="font-heading font-bold text-lg mb-4 flex items-center gap-2">
-                  <Recycle className="h-5 w-5 text-primary" /> Distribusi Kategori
-                </h3>
-                <div className="space-y-2">
-                  {analytics?.category_breakdown?.map((cat, i) => (
-                    <div key={i} className="flex min-w-0 items-center justify-between gap-3 p-3 rounded-xl hover:bg-muted/50 border border-transparent hover:border-border">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />
-                        <span className="truncate font-semibold text-sm text-foreground">{cat.category_name}</span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3 text-xs sm:text-sm">
-                        <span className="text-muted-foreground">{cat.transaction_count} setoran</span>
-                        <span className="w-16 shrink-0 text-right font-bold text-foreground">{cat.weight_kg} kg</span>
-                      </div>
-                    </div>
-                  ))}
-                  {analytics && analytics.category_breakdown.length === 0 && (
-                    <p className="text-muted-foreground text-sm py-4 text-center">Belum ada data kategori tervalidasi pada periode ini.</p>
-                  )}
-                  {!analytics && !analyticsLoading && !analyticsError && (
-                    <p className="text-muted-foreground text-sm py-4 text-center">Pilih muat ulang untuk mengambil data analitik.</p>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("laporan")}
+                  className="mt-3 text-left text-xs font-bold text-primary hover:underline cursor-pointer"
+                >
+                  Buka Laporan &amp; Kas RW →
+                </button>
               </div>
             </div>
 
+            {/* 3. Monthly Trend + Per-Material Environmental Impact (Single Occurrence, Comma Decimals) */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0">
               <div className="min-w-0 lg:col-span-2">
                 <EcoAreaChart data={analytics?.monthly_trend} />
               </div>
-              <div className="min-w-0 lg:col-span-1">
-                <EcoDonutChart categories={analytics?.category_breakdown} />
+
+              <div className="admin-card min-w-0 lg:col-span-1 rounded-2xl border border-border bg-card p-5 shadow-sm flex flex-col justify-between">
+                <div>
+                  <h3 className="font-heading font-bold text-base mb-1 flex items-center gap-2">
+                    <Leaf className="h-5 w-5 text-emerald-500" /> Dampak Lingkungan
+                  </h3>
+                  <p className="text-xs text-muted-foreground mb-4">
+                    Dihitung sesuai jenis material yang disetor pada periode terpilih.
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="min-w-0 p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
+                      <p className="text-xs text-muted-foreground font-semibold mb-1">CO₂ dicegah</p>
+                      <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                        {formatIdDecimal(analytics?.impact_equivalents?.carbon_saved_kg)} kg
+                      </p>
+                    </div>
+                    <div className="min-w-0 p-3 bg-blue-500/10 rounded-xl border border-blue-500/20">
+                      <p className="text-xs text-muted-foreground font-semibold mb-1">Plastik terhindar</p>
+                      <p className="text-lg font-black text-blue-600 dark:text-blue-400">
+                        {formatIdDecimal(analytics?.impact_equivalents?.plastic_saved_kg)} kg
+                      </p>
+                    </div>
+                    <div className="min-w-0 p-3 bg-amber-500/10 rounded-xl border border-amber-500/20">
+                      <p className="text-xs text-muted-foreground font-semibold mb-1">Pohon (estimasi)</p>
+                      <p className="text-lg font-black text-amber-600 dark:text-amber-400">
+                        {formatIdDecimal(analytics?.impact_equivalents?.trees_saved)}
+                      </p>
+                    </div>
+                    <div className="min-w-0 p-3 bg-purple-500/10 rounded-xl border border-purple-500/20">
+                      <p className="text-xs text-muted-foreground font-semibold mb-1">Potensi biofuel</p>
+                      <p className="text-lg font-black text-purple-600 dark:text-purple-400">
+                        {formatIdDecimal(analytics?.impact_equivalents?.biofuel_liters)} L
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </div>
+            </div>
+
+            {/* 4. Single Unified Category Composition Donut & Legend */}
+            <div className="min-w-0">
+              <EcoDonutChart categories={analytics?.category_breakdown} />
             </div>
 
           </div>

@@ -27,6 +27,19 @@ const CHART_COLORS = [
   "#14b8a6", // Teal
 ];
 
+function formatIdNumber(value: number, maxDecimals = 1): string {
+  return (Number(value) || 0).toLocaleString("id-ID", {
+    maximumFractionDigits: maxDecimals,
+  });
+}
+
+function formatIdDecimalFixed(value: number): string {
+  return (Number(value) || 0).toLocaleString("id-ID", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
+
 // ─────────────────────────────────────────────────────────────────
 // 1. AREA CHART: 6-Month Waste & Carbon Reduction Trend
 // ─────────────────────────────────────────────────────────────────
@@ -150,7 +163,7 @@ export function EcoAreaChart({
                   textAnchor="end"
                   className="fill-slate-400 dark:fill-slate-500 text-[10px] font-medium"
                 >
-                  {val}
+                  {formatIdNumber(val, 0)}
                 </text>
               </g>
             );
@@ -246,8 +259,8 @@ export function EcoAreaChart({
                       className="fill-emerald-400 text-[11px] font-black"
                     >
                       {metric === "weight_kg"
-                        ? `${p.item.weight_kg} kg Sampah`
-                        : `${p.item.carbon_saved_kg} kg CO₂ dicegah`}
+                        ? `${formatIdNumber(p.item.weight_kg)} kg Sampah`
+                        : `${formatIdNumber(p.item.carbon_saved_kg)} kg CO₂ dicegah`}
                     </text>
                   </g>
                 )}
@@ -339,13 +352,13 @@ export function EcoDonutChart({
                   {items[activeIdx].category_name}
                 </span>
                 <span className="text-[10px] font-extrabold text-primary">
-                  {items[activeIdx].weight_kg} kg
+                  {formatIdNumber(items[activeIdx].weight_kg)} kg
                 </span>
               </>
             ) : (
               <>
                 <span className="text-xl font-black text-foreground">
-                  {categories ? totalWeight.toFixed(1) : "—"}
+                  {categories ? formatIdDecimalFixed(totalWeight) : "—"}
                 </span>
                 <span className="text-[10px] font-bold text-muted-foreground uppercase">
                   Total Kg
@@ -357,7 +370,7 @@ export function EcoDonutChart({
 
         {/* Legend List */}
         <div className="w-full space-y-2.5">
-          {items.slice(0, 5).map((item, idx) => {
+          {items.slice(0, 6).map((item, idx) => {
             const pct = Math.round((item.weight_kg / totalWeight) * 100);
             const color = CHART_COLORS[idx % CHART_COLORS.length];
             return (
@@ -374,12 +387,17 @@ export function EcoDonutChart({
                     className="w-3 h-3 rounded-full shrink-0"
                     style={{ backgroundColor: color }}
                   />
-                  <span className="text-foreground truncate font-medium">
-                    {item.category_name}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="text-foreground truncate font-medium block">
+                      {item.category_name}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {item.transaction_count} setoran
+                    </span>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 ml-2">
-                  <span className="text-muted-foreground">{item.weight_kg} kg</span>
+                  <span className="text-muted-foreground">{formatIdNumber(item.weight_kg)} kg</span>
                   <span className="font-bold text-foreground w-9 text-right">
                     {pct}%
                   </span>
