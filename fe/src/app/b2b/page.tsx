@@ -37,6 +37,7 @@ import { NotificationBell } from "@/components/notification-bell";
 import { useToast } from "@/components/ui/toast-provider";
 import { safeFetchJson } from "@/lib/api";
 import { ACTIVE_RW, INITIAL_STATIONS, LOCK_ACTIVE_RW, getRwStation } from "@/lib/rw-stations";
+import { downloadB2bEsgCertificatePdf } from "@/lib/certificate-pdf";
 
 const EcoGisMap = dynamic(() => import("@/components/eco-gis-map"), {
   ssr: false,
@@ -1616,16 +1617,38 @@ export default function B2BPage() {
                 <Button
                   type="button"
                   size="sm"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!authUser || !esgSummary) return;
-                    const opened = printB2BEsgCertificatePDF(authUser, esgSummary, effectiveCompanyLabel);
-                    if (!opened) {
-                      toast.info("Popup Diblokir", "Izinkan pop-up browser untuk mencetak Sertifikat ESG.");
+                    try {
+                      const certNo = `ECO-ESG-B2B-2026-${Math.abs(authUser.id.split("").reduce((a, c) => a + c.charCodeAt(0), 0) * 19) % 9000 + 1000}`;
+                      const station = getRwStation(authUser.rw);
+                      const issueDate = new Date().toLocaleDateString("id-ID", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      });
+                      await downloadB2bEsgCertificatePdf({
+                        companyName: effectiveCompanyLabel,
+                        certNumber: certNo,
+                        issueDate,
+                        rwCode: station.rwCode,
+                        stationName: station.name,
+                        stationAddress: station.address,
+                        picName: station.pic_name,
+                        totalWeightKg: esgSummary.total_purchased_kg,
+                        carbonSavedKg: esgSummary.co2_reduced_kg,
+                        plasticSavedKg: esgSummary.plastic_diverted_kg,
+                        treesEquivalent: esgSummary.trees_equivalent,
+                        completedOrders: esgSummary.completed_orders,
+                      });
+                      toast.success("Sertifikat ESG Diunduh", "File PDF sertifikat ESG berhasil diunduh.");
+                    } catch {
+                      toast.error("Gagal Mengunduh PDF", "Terjadi kendala saat membuat file sertifikat PDF.");
                     }
                   }}
                   className="w-full sm:w-auto rounded-xl text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Cetak Sertifikat Dampak ESG (PDF)
+                  <Download className="w-3.5 h-3.5" /> Unduh Sertifikat Dampak ESG (PDF)
                 </Button>
               </div>
             </div>

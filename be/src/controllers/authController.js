@@ -14,13 +14,13 @@ const buildOtpPayload = ({ email, otpCode, requireOtp = true }) => ({
   require_otp: requireOtp,
 });
 
+const resolvePublicRegisterRole = () => 'CITIZEN';
+
 const register = async (req, res) => {
   try {
-    const { name, email, password, role, rw } = req.body;
-    const targetRole = role || 'CITIZEN';
-    const normalizedRw = LOCK_ACTIVE_RW
-      ? (targetRole === 'CITIZEN' || targetRole === 'ADMIN_RW' ? ACTIVE_RW : null)
-      : (normalizeRw(rw) || (targetRole === 'CITIZEN' || targetRole === 'ADMIN_RW' ? ACTIVE_RW : null));
+    const { name, email, password, rw } = req.body;
+    const targetRole = resolvePublicRegisterRole();
+    const normalizedRw = LOCK_ACTIVE_RW ? ACTIVE_RW : (normalizeRw(rw) || ACTIVE_RW);
 
     // Cek apakah user sudah ada
     const existingUser = await prisma.user.findUnique({ where: { email } });
@@ -291,4 +291,5 @@ module.exports = {
   forgotPassword,
   resetPassword,
   buildOtpPayload,
+  resolvePublicRegisterRole,
 };

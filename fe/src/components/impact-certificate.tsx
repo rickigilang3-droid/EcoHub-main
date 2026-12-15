@@ -16,12 +16,14 @@ import {
   Copy,
   Sun,
   Moon,
+  Loader2,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { getRwStation } from "@/lib/rw-stations";
+import { downloadCitizenCertificatePdf } from "@/lib/certificate-pdf";
 
 interface ImpactCertificateProps {
   userName: string;
@@ -34,15 +36,6 @@ interface ImpactCertificateProps {
 }
 
 type CertificateTheme = "classic" | "dark";
-
-function escapeHtml(value: unknown): string {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function getAchievementTier(points: number) {
   if (points >= 5000) return { label: "Eco Legend", accent: "text-amber-600 dark:text-amber-300" };
@@ -71,6 +64,7 @@ export function ImpactCertificate({
   onClose,
 }: ImpactCertificateProps) {
   const [copied, setCopied] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [theme, setTheme] = useState<CertificateTheme>("classic");
   const qrRef = useRef<HTMLDivElement>(null);
 
@@ -119,7 +113,7 @@ export function ImpactCertificate({
   const handleCopyText = async () => {
     if (navigator.clipboard) {
       try {
-        await navigator.clipboard.writeText(shareText);
+        await navigator.clipboard.writeText(verifyFullUrl);
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
       } catch {
@@ -128,194 +122,31 @@ export function ImpactCertificate({
     }
   };
 
-  const handleDownloadPDF = () => {
-    const qrSvgHtml = qrRef.current?.querySelector("svg")?.outerHTML || "";
-    const win = window.open("", "_blank");
-    if (!win) return;
-
-    const isClassic = theme === "classic";
-    const bgOuter = isClassic ? "#fdfbf5" : "#020617";
-    const bgInner = isClassic ? "#ffffff" : "#0b1222";
-    const textMain = isClassic ? "#0f172a" : "#f8fafc";
-    const textMuted = isClassic ? "#475569" : "#94a3b8";
-    const accentEmerald = isClassic ? "#065f46" : "#34d399";
-    const accentGold = isClassic ? "#b45309" : "#fbbf24";
-    const borderGold = isClassic ? "#d97706" : "#f59e0b";
-    const cardBg = isClassic ? "#f8fafc" : "#0f172a";
-    const cardBorder = isClassic ? "#cbd5e1" : "#1e293b";
-
-    win.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Sertifikat_${escapeHtml(userName.replace(/\s+/g, "_"))}_EcoHub</title>
-          <style>
-            @page { size: A4 landscape; margin: 10mm; }
-            * { box-sizing: border-box; }
-            body {
-              margin: 0;
-              padding: 0;
-              font-family: Georgia, "Times New Roman", serif;
-              background: ${bgOuter};
-              color: ${textMain};
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
-            .sheet {
-              width: 100%;
-              min-height: 185mm;
-              border: 4px solid ${borderGold};
-              border-radius: 20px;
-              padding: 10px;
-              background: ${bgOuter};
-            }
-            .inner {
-              border: 2px solid ${accentEmerald};
-              border-radius: 14px;
-              padding: 26px 36px;
-              background: ${bgInner};
-              position: relative;
-            }
-            .corner { position: absolute; width: 42px; height: 42px; border-color: ${borderGold}; border-style: solid; border-width: 0; }
-            .tl { top: 12px; left: 12px; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 8px; }
-            .tr { top: 12px; right: 12px; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 8px; }
-            .bl { bottom: 12px; left: 12px; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 8px; }
-            .br { bottom: 12px; right: 12px; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 8px; }
-            .sans { font-family: Arial, Helvetica, sans-serif; }
-            .center { text-align: center; }
-            .tier-pill {
-              display: inline-block;
-              padding: 4px 14px;
-              border-radius: 999px;
-              border: 1px solid ${borderGold};
-              color: ${accentGold};
-              font-size: 11px;
-              font-weight: 800;
-              letter-spacing: 2px;
-              text-transform: uppercase;
-            }
-            .kpis {
-              display: grid;
-              grid-template-columns: repeat(4, 1fr);
-              gap: 14px;
-              margin: 22px 0;
-            }
-            .kpi {
-              background: ${cardBg};
-              border: 1px solid ${cardBorder};
-              border-radius: 12px;
-              padding: 14px 10px;
-              text-align: center;
-            }
-            .footer {
-              display: flex;
-              justify-content: space-between;
-              align-items: flex-end;
-              border-top: 1px solid ${cardBorder};
-              padding-top: 18px;
-              margin-top: 14px;
-            }
-            .stamp {
-              display: inline-flex;
-              align-items: center;
-              justify-content: center;
-              width: 78px;
-              height: 78px;
-              border-radius: 999px;
-              border: 2px dashed ${accentEmerald};
-              color: ${accentEmerald};
-              font-size: 8px;
-              font-weight: 900;
-              text-align: center;
-              transform: rotate(-12deg);
-              margin-right: 14px;
-              padding: 6px;
-            }
-          </style>
-        </head>
-        <body onload="window.print();">
-          <div class="sheet">
-            <div class="inner">
-              <div class="corner tl"></div>
-              <div class="corner tr"></div>
-              <div class="corner bl"></div>
-              <div class="corner br"></div>
-
-              <div class="center">
-                <div class="sans" style="font-size:11px;font-weight:800;letter-spacing:4px;color:${accentGold};">
-                  ECO HUB · EKONOMI SIRKULAR BERKELANJUTAN
-                </div>
-                <h1 style="margin:8px 0 6px 0;font-size:32px;letter-spacing:1px;color:${textMain};">
-                  SERTIFIKAT PENGHARGAAN LINGKUNGAN
-                </h1>
-                <div style="margin-bottom:8px;">
-                  <span class="tier-pill sans">${escapeHtml(tier.label)} · ${escapeHtml(rwStation.rw)}</span>
-                </div>
-                <div class="sans" style="font-size:11px;color:${textMuted};font-family:monospace;">
-                  NO. REGISTRASI: ${escapeHtml(certNumber)} · DITERBITKAN: ${escapeHtml(issueDate)}
-                </div>
-              </div>
-
-              <div class="center" style="margin:22px 0 18px 0;">
-                <div class="sans" style="font-size:13px;color:${textMuted};">Dengan bangga diberikan secara sah kepada:</div>
-                <div style="font-size:36px;font-weight:bold;color:${accentEmerald};margin:8px 0 6px 0;">
-                  ${escapeHtml(userName)}
-                </div>
-                <div class="sans" style="font-size:12px;color:${textMuted};">
-                  Atas kontribusi nyata dalam pemilahan sampah daur ulang &amp; reduksi emisi karbon di ${escapeHtml(rwStation.name)}
-                </div>
-              </div>
-
-              <div class="kpis sans">
-                <div class="kpi">
-                  <div style="font-size:22px;font-weight:900;color:${accentGold};">${totalPoints.toLocaleString("id-ID")}</div>
-                  <div style="font-size:11px;color:${textMuted};margin-top:4px;">Eco-Points Perolehan</div>
-                </div>
-                <div class="kpi">
-                  <div style="font-size:22px;font-weight:900;color:${accentEmerald};">${estWeightKg} kg</div>
-                  <div style="font-size:11px;color:${textMuted};margin-top:4px;">Sampah Didaur Ulang</div>
-                </div>
-                <div class="kpi">
-                  <div style="font-size:22px;font-weight:900;color:${accentEmerald};">-${estCarbonSaved} kg</div>
-                  <div style="font-size:11px;color:${textMuted};margin-top:4px;">Penghematan CO₂</div>
-                </div>
-                <div class="kpi">
-                  <div style="font-size:22px;font-weight:900;color:#0284c7;">-${estPlasticSaved} kg</div>
-                  <div style="font-size:11px;color:${textMuted};margin-top:4px;">Plastik Dihemat</div>
-                </div>
-              </div>
-
-              <div class="footer sans">
-                <div style="display:flex;align-items:center;gap:12px;">
-                  <div style="background:#ffffff;padding:6px;border-radius:10px;border:1px solid #cbd5e1;display:inline-flex;">
-                    ${qrSvgHtml}
-                  </div>
-                  <div style="font-size:11px;color:${textMuted};line-height:1.5;">
-                    <strong style="color:${accentEmerald};">TERVERIFIKASI DIGITAL QR</strong><br/>
-                    Pindai untuk cek keaslian dokumen<br/>
-                    ${escapeHtml(rwStation.address)}
-                  </div>
-                </div>
-
-                <div style="display:flex;align-items:flex-end;">
-                  <div class="stamp">
-                    POS ${escapeHtml(rwStation.rw)}<br/>TERVERIFIKASI<br/>ECO HUB
-                  </div>
-                  <div style="text-align:right;">
-                    <svg width="110" height="32" viewBox="0 0 120 40" style="display:block;margin-left:auto;">
-                      <path d="M 10 30 Q 35 5 50 30 T 90 20 T 110 30" stroke="${borderGold}" stroke-width="2.5" fill="none" stroke-linecap="round" />
-                    </svg>
-                    <div style="font-size:13px;font-weight:800;color:${textMain};">${escapeHtml(rwStation.pic_name)}</div>
-                    <div style="font-size:11px;color:${textMuted};">Penanggung Jawab ${escapeHtml(rwStation.rw)}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </body>
-      </html>
-    `);
-    win.document.close();
+  const handleDownloadPDF = async () => {
+    try {
+      setDownloadingPdf(true);
+      const qrSvgHtml = qrRef.current?.querySelector("svg")?.outerHTML || "";
+      await downloadCitizenCertificatePdf({
+        userName,
+        tierLabel: tier.label,
+        certNumber,
+        issueDate,
+        rwCode: rwStation.rwCode,
+        stationName: rwStation.name,
+        stationAddress: rwStation.address,
+        picName: rwStation.pic_name,
+        totalPoints,
+        weightKg: estWeightKg,
+        carbonSavedKg: estCarbonSaved,
+        plasticSavedKg: estPlasticSaved,
+        theme,
+        qrSvgHtml,
+      });
+    } catch (err) {
+      console.error("Gagal mengunduh sertifikat PDF:", err);
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const isClassic = theme === "classic";
@@ -581,10 +412,13 @@ export function ImpactCertificate({
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <Button
+              type="button"
               onClick={handleDownloadPDF}
+              disabled={downloadingPdf}
               className="flex-1 font-bold gap-2 h-11 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600 hover:from-amber-600 hover:to-yellow-600 text-slate-950 shadow-md"
             >
-              <Download className="h-4 w-4" /> Unduh / Cetak PDF (A4)
+              {downloadingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {downloadingPdf ? "Membuat PDF..." : "Unduh Sertifikat (PDF)"}
             </Button>
             <Button
               type="button"
@@ -592,14 +426,15 @@ export function ImpactCertificate({
               onClick={handleCopyText}
               className={`font-bold gap-1.5 h-11 rounded-xl ${
                 isClassic
-                  ? "border-slate-300 text-slate-800 hover:bg-slate-100"
-                  : "border-slate-700 text-slate-100 hover:bg-slate-800"
+                  ? "bg-white text-slate-900 border-slate-300 hover:bg-slate-100 hover:text-slate-950 dark:bg-white dark:text-slate-900 dark:border-slate-300 dark:hover:bg-slate-100"
+                  : "bg-slate-800 text-white border-slate-600 hover:bg-slate-700 hover:text-white dark:bg-slate-800 dark:text-white dark:border-slate-600 dark:hover:bg-slate-700"
               }`}
             >
               {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
-              {copied ? "Tersalin" : "Salin Teks"}
+              {copied ? "Tautan Tersalin" : "Salin Tautan"}
             </Button>
             <Button
+              type="button"
               onClick={handleShareSocial}
               className="font-bold gap-2 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
             >

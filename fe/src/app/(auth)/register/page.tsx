@@ -21,7 +21,6 @@ export default function RegisterPage() {
     name: "",
     email: "",
     password: "",
-    role: "CITIZEN",
     rw: ACTIVE_RW,
   });
 
@@ -39,7 +38,7 @@ export default function RegisterPage() {
       const res = await fetch(`${API}/api/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, role: "CITIZEN" }),
       });
 
       const data = await safeFetchJson(res);
@@ -129,48 +128,41 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="role" className="text-foreground font-semibold">Peran</Label>
-              <select 
-                id="role" 
-                name="role" 
-                className="flex h-10 w-full rounded-md border border-border dark:border-slate-800 bg-card  px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
-                value={formData.role} 
-                onChange={handleChange}
-              >
-                <option value="CITIZEN">Warga (Citizen)</option>
-                <option value="ADMIN_RW">Admin RW</option>
-                <option value="B2B_BUYER">Pembeli B2B</option>
-              </select>
+              <Label className="text-foreground font-semibold">Peran Akun</Label>
+              <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5 text-sm">
+                <p className="font-semibold text-foreground">Warga (Citizen)</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Akun Admin RW &amp; Mitra B2B dibuat oleh pengelola Eco Hub.
+                </p>
+              </div>
             </div>
 
-            {(formData.role === "CITIZEN" || formData.role === "ADMIN_RW") && (
-              <div className="space-y-2">
-                <Label htmlFor="rw" className="text-foreground font-semibold flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-primary" />
-                  Wilayah Pos Bank Sampah (RW)
-                </Label>
-                {LOCK_ACTIVE_RW ? (
-                  <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5 text-sm font-semibold text-foreground">
-                    Wilayah Aktif: {getRwStation(ACTIVE_RW).rw} — {getRwStation(ACTIVE_RW).name} ({getRwStation(ACTIVE_RW).areaLabel})
-                  </div>
-                ) : (
-                  <select
-                    id="rw"
-                    name="rw"
-                    required
-                    className="flex h-10 w-full rounded-md border border-border dark:border-slate-800 bg-card px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 transition-colors"
-                    value={formData.rw}
-                    onChange={handleChange}
-                  >
-                    {INITIAL_STATIONS.map((st) => (
-                      <option key={st.rwCode} value={st.rwCode}>
-                        {st.rw} — {st.name} ({st.areaLabel})
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
+            <div className="space-y-2">
+              <Label htmlFor="rw" className="text-foreground font-semibold flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-primary" />
+                Wilayah Pos Bank Sampah (RW)
+              </Label>
+              {LOCK_ACTIVE_RW ? (
+                <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5 text-sm font-semibold text-foreground">
+                  Wilayah Aktif: {getRwStation(ACTIVE_RW).rw} — {getRwStation(ACTIVE_RW).name} ({getRwStation(ACTIVE_RW).areaLabel})
+                </div>
+              ) : (
+                <select
+                  id="rw"
+                  name="rw"
+                  required
+                  className="flex h-10 w-full rounded-md border border-border dark:border-slate-800 bg-card px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 transition-colors"
+                  value={formData.rw}
+                  onChange={handleChange}
+                >
+                  {INITIAL_STATIONS.map((st) => (
+                    <option key={st.rwCode} value={st.rwCode}>
+                      {st.rw} — {st.name} ({st.areaLabel})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
 
             <Button type="submit" className="w-full h-11 text-base font-semibold shadow-md hover:shadow-lg transition-all active:scale-[0.98]" disabled={loading}>
               {loading ? "Memproses..." : "Daftar Akun"}

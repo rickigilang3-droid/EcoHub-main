@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -12,7 +12,8 @@ import {
   CheckCircle2,
   Leaf,
   ArrowLeft,
-  Printer,
+  Download,
+  Loader2,
   Calendar,
   Medal,
   Sparkles,
@@ -25,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { safeFetchJson } from "@/lib/api";
 import { ACTIVE_RW, getRwStation } from "@/lib/rw-stations";
+import { downloadCitizenCertificatePdf } from "@/lib/certificate-pdf";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
@@ -64,6 +66,8 @@ export default function VerifyCertificatePage({
   const [certData, setCertData] = useState<VerifiedCertData | null>(null);
   const [verifyUrl, setVerifyUrl] = useState("");
   const [copied, setCopied] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const qrRef = useRef<HTMLDivElement>(null);
 
   const getTierLabel = (points: number) => {
     if (points >= 5000) return "Eco Legend";
@@ -80,6 +84,39 @@ export default function VerifyCertificatePage({
       setTimeout(() => setCopied(false), 2500);
     } catch {
       // ignore clipboard errors
+    }
+  };
+
+  const handleDownloadVerifyPdf = async () => {
+    if (!certData) return;
+    try {
+      setDownloadingPdf(true);
+      const station = getRwStation(certData.rw || qRw);
+      const qrSvgHtml = qrRef.current?.querySelector("svg")?.outerHTML || "";
+      await downloadCitizenCertificatePdf({
+        userName: certData.holder_name,
+        tierLabel: getTierLabel(certData.eco_points),
+        certNumber: certData.cert_number,
+        issueDate: new Date(certData.verified_at).toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }),
+        rwCode: station.rwCode,
+        stationName: station.name,
+        stationAddress: station.address,
+        picName: certData.signer_name || station.pic_name,
+        totalPoints: certData.eco_points,
+        weightKg: certData.total_weight_kg,
+        carbonSavedKg: certData.carbon_saved_kg,
+        plasticSavedKg: certData.plastic_saved_kg,
+        theme: document.documentElement.classList.contains("dark") ? "dark" : "classic",
+        qrSvgHtml,
+      });
+    } catch (err) {
+      console.error("Gagal mengunduh sertifikat PDF:", err);
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -312,7 +349,7 @@ export default function VerifyCertificatePage({
                   {/* Digital Signature & Cryptographic Stamp */}
                   <div className="pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-6">
                     <div className="flex items-center gap-3.5">
-                      <div className="p-2 bg-white rounded-xl border border-slate-200 shadow-xs">
+                      <div ref={qrRef} className="p-2 bg-white rounded-xl border border-slate-200 shadow-xs">
                         <QRCodeSVG
                           value={
                             verifyUrl ||
@@ -390,26 +427,27 @@ export default function VerifyCertificatePage({
               <div className="flex flex-col sm:flex-row justify-center gap-3 print:hidden">
                 <Button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={handleDownloadVerifyPdf}
+                  disabled={downloadingPdf}
                   className="rounded-xl font-bold gap-2 h-11 px-6 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950"
                 >
-                  <Printer className="w-4 h-4" />
-                  Cetak Bukti Verifikasi (PDF)
+                  {downloadingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  {downloadingPdf ? "Membuat PDF..." : "Unduh Sertifikat (PDF)"}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   onClick={handleCopyVerifyLink}
-                  className="rounded-xl font-bold gap-2 h-11 px-6"
+                  className="rounded-xl font-bold gap-2 h-11 px-6 bg-white text-slate-900 border-slate-300 hover:bg-slate-100 dark:bg-slate-800 dark:text-white dark:border-slate-600 dark:hover:bg-slate-700"
                 >
                   {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                  {copied ? "Link Tersalin" : "Salin Link Verifikasi"}
+                  {copied ? "Tautan Tersalin" : "Salin Tautan Verifikasi"}
                 </Button>
                 <Link href="/">
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full sm:w-auto rounded-xl font-bold gap-2 h-11 px-6"
+                    className="w-full sm:w-auto rounded-xl font-bold gap-2 h-11 px-6 bg-white text-slate-900 border-slate-300 hover:bg-slate-100 dark:bg-slate-800 dark:text-white dark:border-slate-600 dark:hover:bg-slate-700"
                   >
                     Kembali ke Beranda EcoHub
                   </Button>
