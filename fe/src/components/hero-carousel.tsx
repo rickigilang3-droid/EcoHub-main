@@ -17,13 +17,16 @@ export function HeroCarousel() {
       <div className="absolute top-[10%] right-[-5%] w-[30%] h-[40%] rounded-full bg-blue-500/20 blur-[120px] mix-blend-normal z-0 pointer-events-none"></div>
 
       <div className="container relative z-10 px-4 md:px-6 mx-auto flex flex-col items-center text-center space-y-8">
+        <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs sm:text-sm font-bold tracking-wide">
+          Economy & Digital Empowerment · SDG 8
+        </span>
         <h1 className="text-5xl md:text-6xl lg:text-7xl font-bold tracking-tight max-w-4xl text-foreground leading-[1.1] drop-shadow-sm">
           Platform Ekonomi Sirkular <br />
           <span className="text-muted-foreground">Pintar & Berkelanjutan.</span>
         </h1>
         
         <p className="mx-auto max-w-[650px] text-lg md:text-xl text-muted-foreground leading-relaxed">
-          Ekosistem digital end-to-end yang menghubungkan rumah tangga, titik drop-off, dan industri daur ulang B2B.
+          Ekosistem digital end-to-end yang mendorong pertumbuhan ekonomi lokal &amp; UMKM daur ulang dengan menghubungkan warga, Pos Bank Sampah RW, Eco Marketplace, dan mitra industri B2B.
         </p>
         
         <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto pt-4 mb-16">

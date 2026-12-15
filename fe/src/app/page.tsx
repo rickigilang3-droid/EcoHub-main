@@ -471,36 +471,64 @@ export default function Home() {
           <div className="absolute inset-0 bg-gradient-to-t from-primary/80 to-transparent dark:from-emerald-950/80"></div>
 
           <div className="container px-4 md:px-6 mx-auto relative z-10">
-            <div className="flex flex-col items-center justify-center space-y-6 text-center mb-20">
-
+            <div className="flex flex-col items-center justify-center space-y-6 text-center mb-16">
+              <span className="inline-flex items-center px-4 py-1.5 rounded-full bg-white/15 border border-white/25 text-emerald-100 text-xs sm:text-sm font-bold uppercase tracking-wider backdrop-blur-sm">
+                Sub-Tema 2 · Economy &amp; Digital Empowerment
+              </span>
               <h2 className="text-4xl md:text-6xl font-heading font-black tracking-tight">
-                Mencapai Target Global
+                Fokus Utama SDG 8 &amp; Dampak Berkelanjutan
               </h2>
-              <p className="max-w-[800px] text-emerald-50 text-xl font-medium">
-                Eco Hub bukan sekadar aplikasi, ini adalah ekosistem untuk mewujudkan Tujuan Pembangunan Berkelanjutan (SDGs) di tingkat akar rumput.
+              <p className="max-w-[820px] text-emerald-50 text-xl font-medium">
+                Eco Hub berfokus pada pemberdayaan ekonomi lokal, efisiensi operasional Bank Sampah RW, dan perluasan akses pasar UMKM daur ulang sesuai Tujuan Pembangunan Berkelanjutan (SDGs).
               </p>
             </div>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+            <div className="impact-card bg-white/15 dark:bg-emerald-950/60 backdrop-blur-md rounded-[32px] p-8 md:p-10 border border-white/30 shadow-xl">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-4 max-w-3xl">
+                  <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-emerald-300 text-emerald-950 text-xs font-extrabold uppercase tracking-wider">
+                    Pilar Utama · TECHCOMFEST 2027
+                  </span>
+                  <div className="flex items-baseline gap-4">
+                    <h4 className="text-6xl md:text-7xl font-black text-emerald-300 tracking-tighter drop-shadow-sm">8</h4>
+                    <div>
+                      <p className="font-bold text-2xl md:text-3xl text-white">Decent Work and Economic Growth</p>
+                      <p className="text-emerald-200 font-semibold text-base">Ekonomi Lokal &amp; Pemberdayaan UMKM</p>
+                    </div>
+                  </div>
+                  <p className="text-emerald-50/90 font-medium text-base md:text-lg leading-relaxed">
+                    Mengubah sampah rumah tangga terpilah menjadi nilai tukar ekonomi nyata (1 Eco-Point = Rp100) yang menggerakkan UMKM kreatif, efisiensi kas Bank Sampah RW, dan rantai pasok industri daur ulang.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 shrink-0 md:w-80">
+                  <div className="px-4 py-3 rounded-2xl bg-white/10 border border-white/20 text-sm font-semibold text-white">
+                    • Akses Pasar UMKM Daur Ulang &amp; Sembako
+                  </div>
+                  <div className="px-4 py-3 rounded-2xl bg-white/10 border border-white/20 text-sm font-semibold text-white">
+                    • Efisiensi Operasional &amp; Rekap Kas RW
+                  </div>
+                  <div className="px-4 py-3 rounded-2xl bg-white/10 border border-white/20 text-sm font-semibold text-white">
+                    • Rantai Pasok Material B2B Terverifikasi
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="impact-card bg-white/10 dark:bg-emerald-950/40 backdrop-blur-md rounded-[32px] p-8 border border-white/20 hover:-translate-y-1 transition-transform">
-                <h4 className="text-6xl font-bold text-emerald-300 mb-6 tracking-tighter drop-shadow-sm">7</h4>
-                <p className="font-semibold text-2xl mb-3">Energi Bersih</p>
-                <p className="text-emerald-50/80 font-medium leading-relaxed">Mendukung konversi residu sampah menjadi sumber energi biomassa yang berkelanjutan.</p>
+                <h4 className="text-5xl font-bold text-emerald-300 mb-4 tracking-tighter drop-shadow-sm">9</h4>
+                <p className="font-semibold text-xl mb-2">Inovasi Infrastruktur Digital</p>
+                <p className="text-emerald-50/80 font-medium leading-relaxed">Menghubungkan rantai pasok daur ulang tingkat RW ke industri B2B melalui peta GIS, invoice otomatis, dan sertifikat ESG QR.</p>
               </div>
               <div className="impact-card bg-white/10 dark:bg-emerald-950/40 backdrop-blur-md rounded-[32px] p-8 border border-white/20 hover:-translate-y-1 transition-transform">
-                <h4 className="text-6xl font-bold text-emerald-300 mb-6 tracking-tighter drop-shadow-sm">8</h4>
-                <p className="font-semibold text-2xl mb-3">Ekonomi Sirkular</p>
-                <p className="text-emerald-50/80 font-medium leading-relaxed">Menciptakan lapangan kerja hijau dan peluang sirkular ekonomi untuk komunitas lokal.</p>
+                <h4 className="text-5xl font-bold text-emerald-300 mb-4 tracking-tighter drop-shadow-sm">11</h4>
+                <p className="font-semibold text-xl mb-2">Lingkungan RW Berkelanjutan</p>
+                <p className="text-emerald-50/80 font-medium leading-relaxed">Mengurangi beban sampah ke TPA dan meningkatkan partisipasi aktif warga dalam pemilahan terukur.</p>
               </div>
               <div className="impact-card bg-white/10 dark:bg-emerald-950/40 backdrop-blur-md rounded-[32px] p-8 border border-white/20 hover:-translate-y-1 transition-transform">
-                <h4 className="text-6xl font-bold text-emerald-300 mb-6 tracking-tighter drop-shadow-sm">9</h4>
-                <p className="font-semibold text-2xl mb-3">Inovasi Industri</p>
-                <p className="text-emerald-50/80 font-medium leading-relaxed">Menghubungkan rantai pasok daur ulang ke industri (B2B) secara digital dan transparan.</p>
-              </div>
-              <div className="impact-card bg-white/10 dark:bg-emerald-950/40 backdrop-blur-md rounded-[32px] p-8 border border-white/20 hover:-translate-y-1 transition-transform">
-                <h4 className="text-6xl font-bold text-emerald-300 mb-6 tracking-tighter drop-shadow-sm">11</h4>
-                <p className="font-semibold text-2xl mb-3">Kota Berkelanjutan</p>
-                <p className="text-emerald-50/80 font-medium leading-relaxed">Mengurangi beban TPA dan mewujudkan lingkungan pemukiman (RT/RW) yang bersih.</p>
+                <h4 className="text-5xl font-bold text-emerald-300 mb-4 tracking-tighter drop-shadow-sm">16</h4>
+                <p className="font-semibold text-xl mb-2">Tata Kelola Pos RW Transparan</p>
+                <p className="text-emerald-50/80 font-medium leading-relaxed">Pencatatan QR real-time, pembukuan kas RW ekspor CSV/PDF, serta verifikasi sertifikat dampak publik.</p>
               </div>
             </div>
           </div>
@@ -519,7 +547,7 @@ export default function Home() {
             </span>
           </div>
           <p className="text-base font-medium text-foreground dark:text-foreground">
-            © 2026 Eco Hub - TECHOMFEST 2027. All rights reserved.
+            © 2026 Eco Hub - TECHCOMFEST 2027 · Economy &amp; Digital Empowerment (SDG 8). All rights reserved.
           </p>
         </div>
       </footer>

@@ -15,7 +15,7 @@ const outfit = Outfit({
 
 export const metadata: Metadata = {
   title: "Eco Hub | Smart Circular Economy",
-  description: "Platform Ekonomi Sirkular Pintar & Berkelanjutan (TECHOMFEST 2027)",
+  description: "Platform Ekonomi Sirkular & Pemberdayaan UMKM Lokal · SDG 8 (TECHCOMFEST 2027)",
   manifest: "/manifest.json",
   icons: {
     icon: [
