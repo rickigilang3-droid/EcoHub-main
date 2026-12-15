@@ -18,7 +18,7 @@ export function BadgeCard({ icon, name, description, unlocked, progress, target,
   if (compact) {
     return (
       <div
-        className={`flex flex-col items-center justify-center gap-1 p-3 rounded-xl border transition-all min-w-[84px] ${
+        className={`flex flex-col items-center justify-center gap-1 p-3 rounded-xl border transition-all w-full min-w-0 ${
           unlocked
             ? "bg-amber-500/10 border-amber-500/30 shadow-sm"
             : "bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 opacity-60"

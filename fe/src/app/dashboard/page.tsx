@@ -73,6 +73,33 @@ function formatCitizenWasteName(name?: string | null): string {
   return name;
 }
 
+function computeMonthlyTargetLevel(points: number, baseTarget: number) {
+  const safeBase = Math.max(100, baseTarget || 500);
+  const tiers = Array.from(new Set([safeBase, 1000, 2500, 5000, 10000, 20000, 50000])).sort(
+    (a, b) => a - b
+  );
+  const tierIdx = tiers.findIndex((t) => points < t);
+  const nextTarget =
+    tierIdx >= 0 ? tiers[tierIdx] : Math.ceil((points + 1) / 5000) * 5000;
+  const level =
+    tierIdx >= 0 ? tierIdx + 1 : tiers.length + Math.ceil((nextTarget - 50000) / 5000);
+  return {
+    level,
+    nextTarget,
+    exceededBase: points >= safeBase,
+    progressPct: Math.min(100, Math.round((points / nextTarget) * 100)),
+  };
+}
+
+const LEADERBOARD_AVATAR_TONES = [
+  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  "bg-teal-500/15 text-teal-700 dark:text-teal-300",
+];
+
 type DashboardTab = "overview" | "pos" | "guide" | "analytics";
 
 interface User {
@@ -425,7 +452,10 @@ export default function DashboardPage() {
 
   const isAdmin = user.role === "ADMIN_RW";
   const rwStation = getRwStation(LOCK_ACTIVE_RW ? ACTIVE_RW : user.rw);
-  const progressPercent = monthlyStats ? Math.min((monthlyStats.monthly_points / monthlyStats.target_points) * 100, 100) : 0;
+  const targetLevelInfo = monthlyStats
+    ? computeMonthlyTargetLevel(monthlyStats.monthly_points, monthlyStats.target_points)
+    : null;
+  const progressPercent = targetLevelInfo?.progressPct ?? 0;
 
   const nextMilestone = REWARD_MILESTONES.find((m) => user.eco_points < m.points);
   const activeMilestone = nextMilestone || REWARD_MILESTONES[REWARD_MILESTONES.length - 1];
@@ -547,8 +577,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Greeting Banner + Quick Setor CTA */}
-        <div className="dashboard-header mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* Greeting Banner */}
+        <div className="dashboard-header mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-heading font-black text-foreground">
               Halo, {user.name.split(" ")[0]}
@@ -557,39 +587,28 @@ export default function DashboardPage() {
               Beranda Warga {rwStation.rw} · {rwStation.name}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => switchTab("pos")}
-              title={rwStation.address}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-primary/10 border border-primary/20 text-xs font-bold text-primary hover:bg-primary/15 transition-colors cursor-pointer"
-            >
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span>{rwStation.rw}</span>
-              <span className="text-muted-foreground">·</span>
-              <span className="text-foreground">{rwStation.areaLabel}</span>
-            </button>
-            <Button
-              onClick={() => setShowQrModal(true)}
-              className="rounded-2xl font-bold gap-2 h-10 px-4 shadow-md shadow-primary/20"
-            >
-              <QrCode className="w-4 h-4" />
-              Perbesar QR
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowCert(true)}
+            className="rounded-2xl font-bold gap-2 h-10 px-4 self-start sm:self-auto"
+          >
+            <FileText className="w-4 h-4 text-amber-500" />
+            Sertifikat Dampak
+          </Button>
         </div>
 
         {/* ========================================== */}
         {/* TAB 1: RINGKASAN UTAMA */}
         {/* ========================================== */}
         {dashboardTab === "overview" && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in duration-200">
-            {/* Left Column: Citizen QR Card + Monthly Target + Compact Pos Summary */}
-            <div className="lg:col-span-1 flex flex-col gap-6">
-              {/* Profile & Quick QR */}
-              <div className="dashboard-card bg-card rounded-[32px] shadow-sm border border-border p-7 flex flex-col items-center text-center gap-4">
-                <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
-                  <Leaf className="h-6 w-6 text-primary" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-200">
+            {/* Left Column (Compact Personal Profile, Target, Badges 3x2, Compact Leaderboard) */}
+            <div className="lg:col-span-4 flex flex-col gap-6">
+              {/* Profile & Single QR Entry */}
+              <div className="dashboard-card bg-card rounded-[32px] shadow-sm border border-border p-6 flex flex-col items-center text-center gap-3.5">
+                <div className="w-11 h-11 bg-primary/10 rounded-full flex items-center justify-center">
+                  <Leaf className="h-5 w-5 text-primary" />
                 </div>
                 <div>
                   <h2 className="font-heading font-bold text-lg">{user.name}</h2>
@@ -606,26 +625,47 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setShowQrModal(true)}
-                  className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 hover:border-primary/50 hover:shadow-md transition-all group cursor-pointer"
-                  aria-label="Perbesar QR Code Setor Sampah"
+                  className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 hover:border-primary/50 hover:shadow-md transition-all cursor-pointer"
+                  aria-label="Perbesar Kode QR Setor Sampah"
                 >
-                  <QRCodeSVG value={user.qr_code_id} size={148} fgColor="#059669" level="H" includeMargin={false} />
+                  <QRCodeSVG value={user.qr_code_id} size={140} fgColor="#059669" level="H" includeMargin={false} />
                 </button>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Tunjukkan Kode QR ini ke Petugas {rwStation.rw} saat menyetor sampah (ketuk QR untuk memperbesar)
+                  Tunjukkan Kode QR ini ke Petugas {rwStation.rw} saat menyetor sampah
                 </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowQrModal(true)}
+                  className="rounded-xl font-bold text-xs gap-1.5"
+                >
+                  <QrCode className="w-3.5 h-3.5 text-primary" />
+                  Perbesar QR
+                </Button>
               </div>
 
-              {/* Monthly Target Ring */}
-              {monthlyStats && (
+              {/* Monthly Target Ring (Auto-levels above 100%, no duplicate rank) */}
+              {monthlyStats && targetLevelInfo && (
                 <div className="dashboard-card bg-card rounded-[32px] shadow-sm border border-border p-6 flex flex-col items-center gap-4">
-                  <div className="flex items-center gap-2">
-                    <Target className="h-5 w-5 text-primary" />
-                    <h3 className="font-heading font-bold text-foreground">Target Bulan Ini</h3>
+                  <div className="flex flex-col items-center gap-1.5 text-center">
+                    <div className="flex items-center gap-2">
+                      <Target className="h-5 w-5 text-primary" />
+                      <h3 className="font-heading font-bold text-foreground">Target Bulan Ini</h3>
+                    </div>
+                    {targetLevelInfo.exceededBase && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-bold">
+                        <Sparkles className="w-3 h-3" /> Target Tercapai · Level {targetLevelInfo.level}
+                      </span>
+                    )}
                   </div>
                   <ProgressRing progress={progressPercent} size={140} strokeWidth={10}>
-                    <p className="text-3xl font-black text-primary">{monthlyStats.monthly_points}</p>
-                    <p className="text-xs text-muted-foreground">/ {monthlyStats.target_points} poin</p>
+                    <p className="text-3xl font-black text-primary">
+                      {monthlyStats.monthly_points.toLocaleString("id-ID")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      / {targetLevelInfo.nextTarget.toLocaleString("id-ID")} poin
+                    </p>
                   </ProgressRing>
                   <div className="grid grid-cols-2 gap-4 w-full text-center">
                     <div>
@@ -637,95 +677,88 @@ export default function DashboardPage() {
                       <p className="text-xs text-muted-foreground">Transaksi Bulan Ini</p>
                     </div>
                   </div>
-                  {monthlyStats.rank && (
-                    <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-2 flex items-center gap-2">
-                      <Crown className="h-4 w-4 text-amber-500" />
-                      <span className="text-sm font-bold text-foreground">
-                        Peringkat #{monthlyStats.rank}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        dari {monthlyStats.total_participants} warga
-                      </span>
-                    </div>
-                  )}
                 </div>
               )}
 
-              {/* Compact active Pos Bank Sampah summary card */}
-              <div className={`dashboard-card rounded-[28px] border p-5 shadow-sm space-y-4 ${
-                isWarehouseNearFull ? "bg-amber-500/5 border-amber-500/35" : "bg-card border-border"
-              }`}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
-                      Pos Bank Sampah {rwStation.rw}
+              {/* Badges (3x2 Grid — No Horizontal Scrollbar) */}
+              {badges.length > 0 && (
+                <div className="dashboard-card bg-card rounded-[28px] border border-border shadow-sm p-5">
+                  <div className="flex items-center justify-between mb-3.5">
+                    <div className="flex items-center gap-2">
+                      <Trophy className="h-5 w-5 text-amber-500" />
+                      <h3 className="font-heading font-bold text-foreground">Lencana Saya</h3>
+                    </div>
+                    <span className="text-xs text-muted-foreground font-semibold">
+                      {badges.filter((b) => b.unlocked).length}/{badges.length} diraih
                     </span>
-                    <h3 className="font-heading font-bold text-base text-foreground mt-0.5">
-                      {rwStation.name}
-                    </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
-                      {rwStation.schedule}
-                    </p>
                   </div>
-                  {isWarehouseNearFull && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25 shrink-0">
-                      <AlertTriangle className="w-3 h-3" /> Hampir Penuh
-                    </span>
-                  )}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {badges.map((badge) => (
+                      <BadgeCard key={badge.id} {...badge} compact />
+                    ))}
+                  </div>
                 </div>
+              )}
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-muted-foreground">Kapasitas Gudang</span>
-                    <span className={`font-black ${isWarehouseNearFull ? "text-rose-600 dark:text-rose-400" : "text-primary"}`}>
-                      {currentWarehouseKg} / {rwStation.capacity_kg} kg ({warehousePct}%)
-                    </span>
+              {/* Compact Leaderboard in narrow column + distinct avatar colors */}
+              {leaderboard.length > 0 && (
+                <div className="dashboard-card bg-card rounded-[28px] border border-border shadow-sm overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-border">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Crown className="h-4 w-4 text-amber-500 shrink-0" />
+                        <h3 className="font-heading font-bold text-sm text-foreground">
+                          Peringkat {rwStation.rw} Bulan Ini
+                        </h3>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Warga aktif bulan ini · poin terkumpul
+                      </p>
+                    </div>
+                    <Link href="/dashboard/leaderboard">
+                      <Button variant="ghost" size="sm" className="gap-1 text-primary hover:text-primary font-semibold text-xs px-2">
+                        Semua <ChevronRight className="h-3 w-3" />
+                      </Button>
+                    </Link>
                   </div>
-                  <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        isWarehouseNearFull
-                          ? "bg-gradient-to-r from-amber-500 to-rose-500"
-                          : "bg-primary"
-                      }`}
-                      style={{ width: `${warehousePct}%` }}
-                    />
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {leaderboard.map((entry, idx) => {
+                      const isMe = entry.user.id === user.id;
+                      const medalColors = ["text-yellow-500", "text-foreground", "text-amber-600"];
+                      const avatarTone = LEADERBOARD_AVATAR_TONES[idx % LEADERBOARD_AVATAR_TONES.length];
+                      return (
+                        <div
+                          key={entry.rank}
+                          className={`flex items-center gap-3 px-5 py-3 transition-colors ${
+                            isMe ? "bg-primary/5" : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                          }`}
+                        >
+                          <span className={`w-6 text-center text-xs font-black ${medalColors[entry.rank - 1] || "text-muted-foreground"}`}>
+                            #{entry.rank}
+                          </span>
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${avatarTone}`}>
+                            <span className="text-xs font-bold">
+                              {entry.user.name.charAt(0).toUpperCase()}
+                            </span>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className={`font-semibold text-xs sm:text-sm truncate ${isMe ? "text-primary" : "text-foreground"}`}>
+                              {entry.user.name} {isMe && "(Kamu)"}
+                            </p>
+                          </div>
+                          <span className="text-xs sm:text-sm font-bold text-primary shrink-0">
+                            {entry.monthly_points.toLocaleString("id-ID")} poin
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
-                  {isWarehouseNearFull && (
-                    <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                      Penjemputan mitra diprioritaskan agar kapasitas setor tetap tersedia.
-                    </p>
-                  )}
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => switchTab("pos")}
-                    className="flex-1 rounded-xl font-bold text-xs gap-1.5"
-                  >
-                    <MapPin className="w-3.5 h-3.5" />
-                    Peta &amp; Detail Pos
-                  </Button>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${rwStation.lat},${rwStation.lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Button variant="outline" size="sm" className="rounded-xl font-bold text-xs gap-1">
-                      <Navigation className="w-3.5 h-3.5 text-sky-500" />
-                      Rute
-                      <ArrowUpRight className="w-3 h-3" />
-                    </Button>
-                  </a>
-                </div>
-              </div>
+              )}
             </div>
 
-            {/* Right Column: Focused Progress, Habits, Leaderboard, Impact Summary & Dual Activity */}
-            <div className="lg:col-span-2 flex flex-col gap-6">
+            {/* Right Column (Wide Personal Metrics, Habits, Activity, Wide Pos RW Card) */}
+            <div className="lg:col-span-8 flex flex-col gap-6">
               {/* Key Metrics */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="dashboard-card bg-primary text-primary-foreground border-transparent rounded-[24px] p-6 shadow-sm">
@@ -831,182 +864,7 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* 4 In-Page Action Shortcuts */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-                <Link href="/marketplace" className="w-full">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="dashboard-card w-full h-auto py-4 flex flex-col gap-2 rounded-[20px] bg-card text-foreground border border-border hover:bg-muted shadow-sm"
-                  >
-                    <ShoppingBag className="h-6 w-6 text-primary" />
-                    <span className="font-semibold text-xs sm:text-sm">Tukar Hadiah</span>
-                  </Button>
-                </Link>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => switchTab("guide")}
-                  className="dashboard-card w-full h-auto py-4 flex flex-col gap-2 rounded-[20px] bg-card text-foreground border border-border hover:bg-muted shadow-sm"
-                >
-                  <Recycle className="h-6 w-6 text-emerald-500" />
-                  <span className="font-semibold text-xs sm:text-sm">Cara Setor Sampah</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => switchTab("pos")}
-                  className="dashboard-card w-full h-auto py-4 flex flex-col gap-2 rounded-[20px] bg-card text-foreground border border-border hover:bg-muted shadow-sm"
-                >
-                  <MapPin className="h-6 w-6 text-sky-500" />
-                  <span className="font-semibold text-xs sm:text-sm">Peta Pos RW {ACTIVE_RW}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => setShowCert(true)}
-                  className="dashboard-card h-auto py-4 flex flex-col gap-2 rounded-[20px] bg-card text-foreground border border-border hover:bg-muted shadow-sm"
-                >
-                  <FileText className="h-6 w-6 text-amber-500" />
-                  <span className="font-semibold text-xs sm:text-sm">Sertifikat Dampak</span>
-                </Button>
-              </div>
-
-              {/* Badges */}
-              {badges.length > 0 && (
-                <div className="dashboard-card bg-card rounded-[24px] border border-border shadow-sm p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <Trophy className="h-5 w-5 text-amber-500" />
-                      <h3 className="font-heading font-bold text-foreground">Lencana Saya</h3>
-                    </div>
-                    <span className="text-xs text-muted-foreground font-medium">
-                      {badges.filter((b) => b.unlocked).length}/{badges.length} diraih
-                    </span>
-                  </div>
-                  <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
-                    {badges.map((badge) => (
-                      <BadgeCard key={badge.id} {...badge} compact />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Leaderboard with Clear Distinction vs. Active Balance */}
-              {leaderboard.length > 0 && (
-                <div className="dashboard-card bg-card rounded-[24px] border border-border shadow-sm overflow-hidden">
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-4 border-b border-border">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Crown className="h-5 w-5 text-amber-500" />
-                        <h3 className="font-heading font-bold text-foreground">Peringkat Warga {rwStation.rw} Bulan Ini</h3>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Peringkat dihitung dari <strong>total poin setoran terkumpul</strong> bulan ini (sebelum dipakai tukar).
-                      </p>
-                    </div>
-                    <Link href="/dashboard/leaderboard">
-                      <Button variant="ghost" size="sm" className="gap-1 text-primary hover:text-primary font-semibold text-xs">
-                        Lihat semua <ChevronRight className="h-3 w-3" />
-                      </Button>
-                    </Link>
-                  </div>
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {leaderboard.map((entry) => {
-                      const isMe = entry.user.id === user.id;
-                      const medalColors = ["text-yellow-500", "text-foreground", "text-amber-600"];
-                      return (
-                        <div
-                          key={entry.rank}
-                          className={`flex items-center gap-4 px-6 py-3.5 transition-colors ${
-                            isMe ? "bg-primary/5" : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                          }`}
-                        >
-                          <span className={`w-6 text-center text-sm font-black ${medalColors[entry.rank - 1] || "text-muted-foreground"}`}>
-                            #{entry.rank}
-                          </span>
-                          <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center flex-shrink-0">
-                            <span className="text-xs font-bold text-primary">
-                              {entry.user.name.charAt(0).toUpperCase()}
-                            </span>
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className={`font-semibold text-sm truncate ${isMe ? "text-primary" : "text-foreground"}`}>
-                              {entry.user.name} {isMe && "(Kamu)"}
-                            </p>
-                          </div>
-                          <span className="text-sm font-bold text-primary shrink-0">
-                            {entry.monthly_points.toLocaleString("id-ID")} poin{" "}
-                            <span className="hidden sm:inline text-[11px] font-normal text-muted-foreground">terkumpul</span>
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Compact environmental impact summary for the active RW */}
-              {analytics && (
-                <div className="dashboard-card bg-white dark:bg-slate-900 text-foreground rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                    <div className="flex items-center gap-2">
-                      <TrendingUp className="h-5 w-5 text-primary" />
-                      <h3 className="font-heading font-bold text-lg text-foreground">Dampak Lingkungan ({rwStation.rw})</h3>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => switchTab("analytics")}
-                      className="gap-1 text-primary hover:text-primary font-bold text-xs"
-                    >
-                      <BarChart3 className="w-3.5 h-3.5" />
-                      Grafik 6 Bulan &amp; Komposisi <ChevronRight className="h-3 w-3" />
-                    </Button>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-center mb-5">
-                    <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 rounded-xl p-4 flex flex-col items-center">
-                      <TreePine className="h-5 w-5 text-emerald-500 mb-2 opacity-80" />
-                      <p className="text-2xl font-black text-foreground">
-                        <AnimatedCounter value={analytics.impact_equivalents?.trees_saved || 0} decimals={1} />
-                      </p>
-                      <p className="text-[11px] text-muted-foreground font-medium mt-1">Pohon Diselamatkan</p>
-                    </div>
-                    <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 rounded-xl p-4 flex flex-col items-center">
-                      <Wind className="h-5 w-5 text-sky-500 mb-2 opacity-80" />
-                      <p className="text-2xl font-black text-foreground">
-                        <AnimatedCounter value={analytics.impact_equivalents?.carbon_saved_kg || 0} decimals={1} suffix=" kg" />
-                      </p>
-                      <p className="text-[11px] text-muted-foreground font-medium mt-1">Karbon (CO₂) Dicegah</p>
-                    </div>
-                    <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 rounded-xl p-4 flex flex-col items-center">
-                      <Droplets className="h-5 w-5 text-blue-500 mb-2 opacity-80" />
-                      <p className="text-2xl font-black text-foreground">
-                        <AnimatedCounter value={analytics.impact_equivalents?.plastic_saved_kg || 0} decimals={1} suffix=" kg" />
-                      </p>
-                      <p className="text-[11px] text-muted-foreground font-medium mt-1">Plastik Murni Dihemat</p>
-                    </div>
-                    <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 rounded-xl p-4 flex flex-col items-center">
-                      <Fuel className="h-5 w-5 text-amber-500 mb-2 opacity-80" />
-                      <p className="text-2xl font-black text-foreground">
-                        <AnimatedCounter value={analytics.impact_equivalents?.biofuel_liters || 0} decimals={1} suffix=" L" />
-                      </p>
-                      <p className="text-[11px] text-muted-foreground font-medium mt-1">Potensi Bahan Bakar Nabati</p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground border-t border-slate-100 dark:border-slate-800 pt-4">
-                    <span>Total Daur Ulang {rwStation.rw}: <strong className="text-foreground"><AnimatedCounter value={analytics.total_weight_kg} decimals={1} suffix=" kg" /></strong></span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Activity className="h-3.5 w-3.5 text-emerald-500" />
-                      Partisipan: <strong className="text-primary"><AnimatedCounter value={analytics.total_citizens} decimals={0} suffix=" warga" /></strong>
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Dual Activity Card: Riwayat Setoran Sampah (clickable details) & Penukaran / Pesanan */}
+              {/* Dual Activity Card: Riwayat Setoran Sampah & Penukaran / Pesanan */}
               <div className="dashboard-card bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2">
@@ -1066,7 +924,7 @@ export default function DashboardPage() {
                             key={tx.id}
                             type="button"
                             onClick={() => setSelectedTx(tx)}
-                            className="w-full text-left flex items-center justify-between px-6 py-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                            className="w-full text-left flex items-center justify-between px-6 py-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
@@ -1082,13 +940,16 @@ export default function DashboardPage() {
                                   )}
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                  {tx.weight_kg} kg · {new Date(tx.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })} · Klik untuk rincian
+                                  {tx.weight_kg} kg · {new Date(tx.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}
                                 </p>
                               </div>
                             </div>
-                            <div className="text-right shrink-0 ml-3">
-                              <p className="text-sm font-bold text-primary">+{tx.points_awarded.toLocaleString("id-ID")}</p>
-                              <p className="text-xs text-muted-foreground">poin</p>
+                            <div className="flex items-center gap-2 shrink-0 ml-3">
+                              <div className="text-right">
+                                <p className="text-sm font-bold text-primary">+{tx.points_awarded.toLocaleString("id-ID")}</p>
+                                <p className="text-xs text-muted-foreground">poin</p>
+                              </div>
+                              <ChevronRight className="h-4 w-4 text-muted-foreground/60 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
                             </div>
                           </button>
                         );
@@ -1142,21 +1003,90 @@ export default function DashboardPage() {
                               </div>
                             </div>
                           </div>
-                          <div className="text-right shrink-0">
-                            {order.points_used > 0 && (
-                              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                                -{order.points_used.toLocaleString("id-ID")} poin
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="text-right">
+                              {order.points_used > 0 && (
+                                <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                                  -{order.points_used.toLocaleString("id-ID")} poin
+                                </p>
+                              )}
+                              <p className="text-xs font-semibold text-foreground">
+                                {order.final_price_idr > 0 ? `Rp ${order.final_price_idr.toLocaleString("id-ID")}` : "Lunas Poin"}
                               </p>
-                            )}
-                            <p className="text-xs font-semibold text-foreground">
-                              {order.final_price_idr > 0 ? `Rp ${order.final_price_idr.toLocaleString("id-ID")}` : "Lunas Poin"}
-                            </p>
+                            </div>
+                            <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
                           </div>
                         </Link>
                       );
                     })}
                   </div>
                 )}
+              </div>
+
+              {/* Wide Pos Bank Sampah Summary Card (fits comfortably without multi-line text cramping) */}
+              <div className={`dashboard-card rounded-[24px] border p-5 sm:p-6 shadow-sm space-y-4 ${
+                isWarehouseNearFull ? "bg-amber-500/5 border-amber-500/35" : "bg-card border-border"
+              }`}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                        Pos Bank Sampah {rwStation.rw}
+                      </span>
+                      {isWarehouseNearFull && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25">
+                          <AlertTriangle className="w-3 h-3" /> Hampir Penuh
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-heading font-bold text-base sm:text-lg text-foreground">
+                      {rwStation.name}
+                    </h3>
+                    <p className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                      <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
+                      <span>{rwStation.schedule}</span>
+                      <span>·</span>
+                      <span>{rwStation.areaLabel}</span>
+                    </p>
+                  </div>
+
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${rwStation.lat},${rwStation.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0"
+                  >
+                    <Button variant="outline" size="sm" className="rounded-xl font-bold text-xs gap-1.5">
+                      <Navigation className="w-3.5 h-3.5 text-sky-500" />
+                      Rute Google Maps
+                      <ArrowUpRight className="w-3 h-3" />
+                    </Button>
+                  </a>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-muted-foreground">Kapasitas Gudang</span>
+                    <span className={`font-black ${isWarehouseNearFull ? "text-rose-600 dark:text-rose-400" : "text-primary"}`}>
+                      {currentWarehouseKg} / {rwStation.capacity_kg} kg ({warehousePct}%)
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isWarehouseNearFull
+                          ? "bg-gradient-to-r from-amber-500 to-rose-500"
+                          : "bg-primary"
+                      }`}
+                      style={{ width: `${warehousePct}%` }}
+                    />
+                  </div>
+                  {isWarehouseNearFull && (
+                    <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                      Penjemputan mitra diprioritaskan agar kapasitas setor tetap tersedia.
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           </div>
