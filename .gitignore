@@ -25,3 +25,7 @@ build/
 dist/
 *.tsbuildinfo
 
+# Local Demo Script & Office Lock Files
+Script_Demo_Lomba_EcoHub.docx
+~$*.docx
+

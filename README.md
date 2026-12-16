@@ -13,7 +13,6 @@ Platform web *end-to-end* untuk pemberdayaan ekonomi sirkular lokal tingkat RW y
 - **Web Aplikasi (PWA):** https://ecohub-frontend-sigma.vercel.app
 - **Backend API:** https://ecohub-api.vercel.app
 - **Repository Monorepo:** https://github.com/rickigilang3-droid/EcoHub-main
-- **Naskah Demo Video (Word):** [`Script_Demo_Lomba_EcoHub.docx`](./Script_Demo_Lomba_EcoHub.docx)
 
 ---
 
@@ -61,7 +60,6 @@ EcoHub-main/
 ├── fe/                          # Frontend PWA (Next.js 16, React, Tailwind CSS)
 │   ├── public/                  # PWA manifest & EcoHub vector/PNG icons
 │   └── src/                     # App Router pages, components, & PDF generator
-├── Script_Demo_Lomba_EcoHub.docx
 └── README.md
 ```
 
